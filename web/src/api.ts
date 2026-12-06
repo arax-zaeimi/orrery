@@ -91,6 +91,20 @@ function ensureSource(): void {
   };
 }
 
+/** Subscribes outside React (shared data stores); returns the unsubscribe function. */
+export function subscribeEvents(topicPrefix: string, callback: (e: AppEvent) => void): () => void {
+  ensureSource();
+  const l: Listener = (e) => {
+    if (e.topic.startsWith(topicPrefix)) {
+      callback(e);
+    }
+  };
+  listeners.add(l);
+  return () => {
+    listeners.delete(l);
+  };
+}
+
 /** Subscribes to server events (SSE); the latest callback is always used. */
 export function useEvents(topicPrefix: string, callback: (e: AppEvent) => void): void {
   const ref = useRef(callback);

@@ -12,6 +12,7 @@ export interface ThemeOption {
 }
 
 export const THEMES: ThemeOption[] = [
+  { id: 'mission-control', label: 'Mission Control', description: 'Deep navy with brass and teal, built for a control room.', dark: true },
   { id: 'github-light', label: 'GitHub Light', description: 'Clean and bright, in the style of GitHub.', dark: false },
   { id: 'github-dark', label: 'GitHub Dark', description: 'The familiar GitHub dark mode.', dark: true },
   { id: 'github-dimmed', label: 'GitHub Dimmed', description: 'A softer, lower-contrast dark for long sessions.', dark: true },
@@ -20,7 +21,7 @@ export const THEMES: ThemeOption[] = [
 ];
 
 const KEY = 'orrery.theme';
-const DEFAULT_THEME = 'github-dark';
+const DEFAULT_THEME = 'mission-control';
 /** Values stored before there was a choice were just 'dark' or 'light'. */
 const LEGACY: Record<string, string> = { dark: 'github-dark', light: 'github-light' };
 

@@ -1,7 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import type { FastifyInstance } from 'fastify';
-import { checkEngine, chooseEffort, chooseModel, effortAfterSwitch, engineModels, lastModels } from '../engine/models.js';
-import { configuredEngineIds, defaultEngineId, engineSettings, isAcpEngine, listEngines } from '../engine/registry.js';
+import { activeCooldowns, clearCooldowns } from '../engine/failover.js';
+import { cachedModels, checkEngine, chooseEffort, chooseModel, effortAfterSwitch, engineModels, lastModels } from '../engine/models.js';
+import { apiConnectionOf, configuredEngineIds, defaultEngineId, engineSettings, isAcpEngine, listEngines, parseEngineId } from '../engine/registry.js';
 import { prLabels } from '../flows/github.js';
 import { upstream } from '../mcp/upstream.js';
 import { type ImageInput, runs } from '../runs/manager.js';
@@ -96,13 +97,14 @@ export function registerRunsRoutes(app: FastifyInstance): void {
   });
 
   app.post('/api/chat', { bodyLimit: WITH_IMAGES_LIMIT }, async (req) => {
-    // The engine is always the default one of Settings > Engines.
-    const b = body<{ message: string; images?: unknown; servers?: string[]; environment?: string; model?: string; effort?: string }>(req);
+    // The engine is the one picked for the chat, or the default one of Settings > Engines.
+    const b = body<{ message: string; images?: unknown; servers?: string[]; environment?: string; engine?: string; model?: string; effort?: string }>(req);
     const pasted = images(b.images);
     let model: string | undefined;
     let effort: string | undefined;
+    let chosen: string;
     try {
-      const chosen = defaultEngineId();
+      chosen = parseEngineId(b.engine) ?? defaultEngineId();
       model = chooseModel('chat', b.model, chosen);
       effort = isAcpEngine(chosen) ? chooseEffort(model, b.effort, chosen) : undefined;
     } catch (e) {
@@ -113,6 +115,7 @@ export function registerRunsRoutes(app: FastifyInstance): void {
       images: pasted,
       servers: Array.isArray(b.servers) ? b.servers.filter((s) => upstream.config(s)) : undefined,
       environment: ['dev', 'stg', 'prd', 'local'].includes(b.environment ?? '') ? b.environment : undefined,
+      engine: chosen,
       model,
       effort,
     });
@@ -133,8 +136,7 @@ export function registerRunsRoutes(app: FastifyInstance): void {
     if (!listEngines().some((e) => e.id === engine)) {
       throw new HttpError(400, 'Unknown engine');
     }
-    const configured =
-      engine === 'copilot' ? s.copilotModel : isAcpEngine(engine) ? s.acp?.[engine]?.model : s.apis?.find((c) => `api:${c.id}` === engine)?.model;
+    const configured = engine === 'copilot' ? s.copilotModel : isAcpEngine(engine) ? s.acp?.[engine]?.model : apiConnectionOf(engine)?.model;
     try {
       const list = await engineModels(engine, !!q.refresh);
       return { ...list, engine, configured: configured ?? null, last: lastModels() };
@@ -150,6 +152,14 @@ export function registerRunsRoutes(app: FastifyInstance): void {
       throw new HttpError(400, 'Unknown engine: save the settings first');
     }
     return checkEngine(id);
+  });
+
+  /** Engines and models the app is leaving alone for now (out of credit, rate limited, down). */
+  app.get('/api/failover', async () => ({ cooldowns: activeCooldowns() }));
+
+  app.post('/api/failover/reset', async () => {
+    clearCooldowns();
+    return { cooldowns: [] };
   });
 
   app.post('/api/runs/:id/message', { bodyLimit: WITH_IMAGES_LIMIT }, async (req) => {
@@ -178,19 +188,26 @@ export function registerRunsRoutes(app: FastifyInstance): void {
   /** Model, reasoning effort, MCP servers and environment of a chat, from its next message on. */
   app.post('/api/runs/:id/settings', async (req) => {
     const run = requireRun(req);
-    const b = body<{ model?: unknown; effort?: unknown; servers?: unknown; environment?: unknown }>(req);
-    const change: Partial<Pick<RunMeta, 'model' | 'effort' | 'servers' | 'environment'>> = {};
+    const b = body<{ engine?: unknown; model?: unknown; effort?: unknown; servers?: unknown; environment?: unknown }>(req);
+    const change: Partial<Pick<RunMeta, 'engine' | 'model' | 'effort' | 'servers' | 'environment'>> = {};
     try {
-      const engine = run.meta.engine ?? engineSettings().default;
-      if ((b.model !== undefined || b.effort !== undefined) && !isAcpEngine(engine)) {
-        throw new Error('Only agent chats can change their model here');
+      let engine = run.meta.engine ?? engineSettings().default;
+      if (b.engine !== undefined && b.engine !== engine) {
+        // A new engine starts with a session of its own; the conversation so far is handed over as history.
+        engine = parseEngineId(b.engine) ?? engine;
+        change.engine = engine;
+        change.model = chooseModel('chat', b.model ?? cachedModels(engine)?.defaultId, engine);
+        change.effort = undefined;
       }
-      if (b.model !== undefined) {
+      if (b.effort !== undefined && !isAcpEngine(engine)) {
+        throw new Error('Only agent chats have a reasoning effort');
+      }
+      if (b.model !== undefined && !('engine' in change)) {
         change.model = chooseModel('chat', b.model, engine);
         change.effort = effortAfterSwitch(change.model, run.meta.effort, engine);
       }
       if (b.effort !== undefined) {
-        change.effort = chooseEffort('model' in change ? change.model : run.meta.model, b.effort, engine);
+        change.effort = chooseEffort(change.model ?? run.meta.model, b.effort, engine);
       }
       if (b.servers !== undefined) {
         if (!Array.isArray(b.servers)) {

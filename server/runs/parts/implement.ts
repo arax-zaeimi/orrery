@@ -25,6 +25,7 @@ export async function startImplement(
   mode: ImplementMode = 'container',
   model?: string,
   shared?: { storyId: number },
+  engine?: string,
 ): Promise<Run> {
   const existing = self.activeFor(workItemId, 'implement');
   if (existing) {
@@ -40,7 +41,7 @@ export async function startImplement(
   const parent = wi.parentId ? await self.tracker(area).item(wi.parentId) : undefined;
   const branch = `${settings.get<string>('git.branchPrefix', '')}${branchRef(shared ? ((await self.workItem(area, shared.storyId)) ?? { id: shared.storyId }) : wi)}`;
   const run = self.create('implement', `${mode === 'vscode' ? 'VS Code hand-off: ' : ''}#${wi.id} ${wi.title}`, {
-    engine: codingAgent(),
+    engine: codingAgent(engine),
     model,
     servers: self.defaultServers(),
     aliases: self.aliases(),
@@ -132,7 +133,15 @@ export async function pickUpWorkItem(self: RunManager, run: Run, area: TrackerAr
 }
 
 /** Opens the single pull request of a story whose tasks were coded on its shared branch. */
-export async function startPublish(self: RunManager, area: TrackerArea, storyId: number, taskIds: number[], repo: RepoConfig, model?: string): Promise<Run> {
+export async function startPublish(
+  self: RunManager,
+  area: TrackerArea,
+  storyId: number,
+  taskIds: number[],
+  repo: RepoConfig,
+  model?: string,
+  engine?: string,
+): Promise<Run> {
   const existing = self.activeFor(storyId, 'publish');
   if (existing) {
     return existing;
@@ -143,7 +152,7 @@ export async function startPublish(self: RunManager, area: TrackerArea, storyId:
   }
   const branch = `${settings.get<string>('git.branchPrefix', '')}${branchRef(story)}`;
   const run = self.create('publish', `Pull request: #${story.id} ${story.title}`, {
-    engine: codingAgent(),
+    engine: codingAgent(engine),
     model,
     servers: self.defaultServers(),
     aliases: self.aliases(),

@@ -118,6 +118,9 @@ export interface RunMeta {
   error?: string;
   agent?: string;
   forkOf?: string;
+  /** The run moved to another engine because its own could not continue. */
+  fallback?: { engine: string; model?: string; reason: string; at: number };
+  switches?: { at: number; from: string; to: string; reason: string }[];
 }
 
 export interface RunSnapshot {
@@ -307,6 +310,25 @@ export interface EngineSettings {
   copilotModel?: string;
   acp?: Partial<Record<AcpAgentId, AcpAgentSettings>>;
   apis?: ApiConnection[];
+  failover?: FailoverConfig;
+}
+
+/** Automatic switching to the next engine and model when one cannot continue (out of credit, rate limited, down). */
+export interface FailoverConfig {
+  enabled: boolean;
+  /** Tried in order after the engine a run started on. */
+  chain: { engine: string; model?: string }[];
+  /** How long an engine that ran out of credit is skipped, in minutes. */
+  creditCooldownMinutes?: number;
+}
+
+export interface FailoverCooldown {
+  engine: string;
+  /** Empty when the whole engine is out. */
+  model: string;
+  kind: string;
+  until: number;
+  reason?: string;
 }
 
 export interface EngineInfo {
@@ -487,4 +509,114 @@ export interface RabbitMessage {
   headers: Record<string, unknown>;
   format: 'json' | 'xml' | 'text' | 'binary';
   payload: string;
+}
+
+/* ---------- Ollama ---------- */
+
+export interface OllamaHost {
+  memTotalGb?: number;
+  memFreeGb?: number;
+  vramTotalGb?: number;
+  vramFreeGb?: number;
+  cpuCores?: number;
+  source: 'docker' | 'host' | 'configured' | 'unknown';
+  gpuName?: string;
+}
+
+export type FitVerdict = 'gpu' | 'partial' | 'cpu' | 'tight' | 'too-large' | 'unknown';
+
+export interface OllamaFit {
+  verdict: FitVerdict;
+  needGb: number;
+  tokensPerSecond?: number;
+  message: string;
+}
+
+export interface OllamaInstalledModel {
+  name: string;
+  sizeBytes: number;
+  family?: string;
+  parameterSize?: string;
+  quantization?: string;
+  modifiedAt?: string;
+  loaded?: boolean;
+  loadedBytes?: number;
+  loadedVramBytes?: number;
+}
+
+export interface OllamaContainer {
+  id: string;
+  name: string;
+  image: string;
+  state: string;
+  hostPort?: number;
+  managed: boolean;
+}
+
+export interface OllamaInstallJob {
+  state: 'running' | 'done' | 'failed';
+  lines: string[];
+  error?: string;
+}
+
+export interface OllamaPullJob {
+  model: string;
+  state: 'running' | 'done' | 'failed' | 'cancelled';
+  status: string;
+  completed?: number;
+  total?: number;
+  error?: string;
+  startedAt: number;
+  endedAt?: number;
+}
+
+export interface OllamaStatus {
+  settings: {
+    enabled?: boolean;
+    mode: 'docker' | 'remote';
+    remoteUrl?: string;
+    container?: string;
+    endpoint?: string;
+    model?: string;
+    contextLength?: number;
+    hostMemGb?: number;
+    hostVramGb?: number;
+    keySet: boolean;
+  };
+  enabled: boolean;
+  isDefault: boolean;
+  docker: { available: boolean; problem?: string; version?: string; memTotalGb?: number; cpuCores?: number; nvidia?: boolean };
+  containers: OllamaContainer[];
+  reachable: boolean;
+  version?: string;
+  error?: string;
+  installed: OllamaInstalledModel[];
+  host: OllamaHost;
+  install?: OllamaInstallJob;
+  pulls: OllamaPullJob[];
+  inContainer: boolean;
+}
+
+export interface OllamaLibraryModel {
+  name: string;
+  description: string;
+  capabilities: string[];
+  sizes: string[];
+  pulls?: number;
+  tags?: number;
+  updated?: string;
+  builtin?: boolean;
+  context?: number;
+  fits: { size: string; fit: OllamaFit }[];
+  installedTags: string[];
+}
+
+export interface OllamaVariant {
+  tag: string;
+  sizeBytes: number;
+  context?: number;
+  inputs: string[];
+  approximate?: boolean;
+  fit: OllamaFit;
+  installed: boolean;
 }

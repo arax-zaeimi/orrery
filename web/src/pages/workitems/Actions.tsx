@@ -28,7 +28,7 @@ import {
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
 import { cn, itemRef } from '@/lib/utils';
-import { ModelSelect, rememberModel, useCodingModelChoice } from '../../components/ModelSelect';
+import { ModelSelect, rememberModel, engineOf, useCodingModelChoice } from '../../components/ModelSelect';
 import { e2eAccess, type E2eSummary } from '../e2e/access';
 import type { RunSnapshot, TaskActions, TrackerProfile, WorkItem } from '../../types';
 import { ACTIVE, IMPLEMENT_MODES, RowContext } from './shared';
@@ -39,7 +39,7 @@ function ImplementOptions({ item, ctx, act }: { item: WorkItem; ctx: RowContext;
   return (
     <>
       <div className="flex flex-col gap-1 px-2 pt-1 pb-2">
-        <span className="text-xs font-medium text-muted-foreground">Model for the agents</span>
+        <span className="text-xs font-medium text-muted-foreground">Engine and model for the agents</span>
         <ModelSelect choice={choice} size="sm" />
       </div>
       <DropdownMenuSeparator />
@@ -58,6 +58,7 @@ function ImplementOptions({ item, ctx, act }: { item: WorkItem; ctx: RowContext;
               repo: ctx.repo,
               mode: m.mode,
               model,
+              engine: model ? engineOf(choice) : undefined,
             });
           }}
         >

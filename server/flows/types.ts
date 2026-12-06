@@ -150,6 +150,8 @@ export interface Flow {
   template?: TemplateStep[];
   prMode?: PrMode;
   model?: string;
+  /** Agent that runs the coding steps; the coding agent of the settings when unset. */
+  engine?: string;
   /** Fix PR review comments and push automatically. */
   autopilot: boolean;
   /** Merge the PR when the merge rule is met. */

@@ -13,9 +13,9 @@ import { ImageInput } from '../manager.js';
 // ---------- Investigate chat ----------
 export function createChat(
   self: RunManager,
-  input: { message: string; images?: ImageInput[]; servers?: string[]; environment?: string; model?: string; effort?: string },
+  input: { message: string; images?: ImageInput[]; servers?: string[]; environment?: string; engine?: string; model?: string; effort?: string },
 ): Run {
-  const engine = defaultEngineId();
+  const engine = input.engine || defaultEngineId();
   const servers = input.servers?.length ? input.servers : self.defaultServers(input.environment);
   const title = (input.message || 'Image').replace(/\s+/g, ' ').slice(0, 80);
   const run = self.create('chat', title, {
@@ -75,17 +75,20 @@ export async function chatSend(self: RunManager, run: Run, text: string, rawImag
 }
 
 /** Changes the model, effort, MCP servers or environment of a chat; they apply from the next message. */
-export function configureChat(self: RunManager, run: Run, change: Partial<Pick<RunMeta, 'model' | 'effort' | 'servers' | 'environment'>>): void {
+export function configureChat(self: RunManager, run: Run, change: Partial<Pick<RunMeta, 'engine' | 'model' | 'effort' | 'servers' | 'environment'>>): void {
   if (run.kind !== 'chat') {
     throw new Error('Only chats can change these settings');
   }
   const m = run.meta;
   const differs = (k: keyof typeof change): boolean => k in change && JSON.stringify(change[k]) !== JSON.stringify(m[k]);
   // A session gets its MCP servers and instructions when it starts.
-  if (differs('servers') || differs('environment')) {
+  if (differs('servers') || differs('environment') || differs('engine')) {
     run.pendingSettings = 'restart';
   } else if ((differs('model') || differs('effort')) && run.pendingSettings !== 'restart') {
     run.pendingSettings = 'model';
+  }
+  if (differs('engine')) {
+    m.fallback = undefined;
   }
   Object.assign(m, change);
   self.save(run);

@@ -12,6 +12,10 @@ export interface ModelInfo {
   price?: string;
   efforts?: string[];
   defaultEffort?: string;
+  /** Tool calling, vision, thinking... (Ollama models). */
+  capabilities?: string[];
+  contextLength?: number;
+  sizeBytes?: number;
 }
 
 export interface ModelsView {
@@ -66,6 +70,11 @@ export interface ModelChoice {
   setEffort: (effort: string) => void;
   efforts?: string[];
   defaultEffort?: string;
+  /** The engine in use: set when the user can pick one (more than one engine is on). '' is the default engine. */
+  engine?: string;
+  setEngine?: (engine: string) => void;
+  /** Engines to pick from; only when there is more than one. */
+  engines?: { id: string; label: string }[];
 }
 
 const effortKey = (purpose: ModelPurpose): string => `orrery:effort:${purpose}`;
@@ -123,10 +132,40 @@ export function codingAgent(s: SettingsView): string | undefined {
   return isAgent(s.engine.default) ? s.engine.default : s.engine.coder;
 }
 
+const engineKey = (purpose: ModelPurpose): string => `orrery:engine:${purpose}`;
+
+/**
+ * The engine and model for a purpose. With more than one engine switched on the user can pick the engine, which opens
+ * on the last one picked for the purpose; otherwise this is the plain model choice of the default engine. Coding runs
+ * (`coding`) need a shell and the files, so only agents are offered and an API connection as default is replaced by
+ * the coding agent of the settings.
+ */
+export function useEngineModelChoice(purpose: ModelPurpose, coding = false): ModelChoice {
+  const settings = useLoad<SettingsView>('/api/settings');
+  const [picked, setPicked] = useState(() => localStorage.getItem(engineKey(purpose)) ?? '');
+  const s = settings.data;
+  const engines = s?.engines.filter((e) => !coding || e.kind === 'acp').map((e) => ({ id: e.id, label: e.label })) ?? [];
+  const fallback = s ? (coding ? codingAgent(s) : s.engine.default) : undefined;
+  const engine = engines.some((e) => e.id === picked) ? picked : (fallback ?? '');
+  const choice = useModelChoice(purpose, s ? engine : null);
+  const withEngine: ModelChoice = { ...choice };
+  if (engines.length > 1) {
+    withEngine.engine = engine;
+    withEngine.engines = engines;
+    withEngine.setEngine = (id) => {
+      setPicked(id);
+      localStorage.setItem(engineKey(purpose), id);
+    };
+  }
+  return withEngine;
+}
+
+/** The engine to send with a request: only when it differs from the one the server would use anyway. */
+export const engineOf = (choice: ModelChoice): string | undefined => choice.engine || undefined;
+
 /** Model choice for implement-like runs, on the coding agent's model list. */
 export function useCodingModelChoice(): ModelChoice {
-  const settings = useLoad<SettingsView>('/api/settings');
-  return useModelChoice('implement', settings.data ? (codingAgent(settings.data) ?? null) : null);
+  return useEngineModelChoice('implement', true);
 }
 
 /** The models of an engine ('' = default engine), once loaded. */
@@ -207,32 +246,60 @@ export function ModelSelect({
   size?: 'sm' | 'default';
   variant?: 'default' | 'ghost';
 }) {
-  const { model, setModel, models, defaultId, error } = choice;
+  const { model, setModel, models, defaultId, error, engine, engines, setEngine } = choice;
+  const picker =
+    engines && setEngine ? (
+      <NativeSelect
+        className={className}
+        size={size}
+        variant={variant}
+        value={engine}
+        title="Engine: the agent or model host that runs this"
+        aria-label="Engine"
+        onChange={(e) => setEngine(e.target.value)}
+        onKeyDown={(e) => e.stopPropagation()}
+      >
+        {engines.map((e) => (
+          <option key={e.id} value={e.id}>
+            {e.label}
+          </option>
+        ))}
+      </NativeSelect>
+    ) : null;
   if (models && !models.length) {
     // The engine is connected but does not list models: it runs with its own default.
-    return null;
+    return picker;
   }
+  const info = models?.find((m) => m.id === model);
+  const noTools = (m?: ModelInfo): boolean => !!m?.capabilities && !m.capabilities.includes('tools');
   return (
-    <NativeSelect
-      className={className}
-      size={size}
-      variant={variant}
-      value={model}
-      disabled={!models?.length}
-      title={error ?? models?.find((m) => m.id === model)?.description}
-      aria-label="Model"
-      onChange={(e) => setModel(e.target.value)}
-      // Keep keys out of a surrounding menu's typeahead.
-      onKeyDown={(e) => e.stopPropagation()}
-    >
-      {!models && <option value="">{error ? 'Models unavailable' : 'Loading models...'}</option>}
-      {models?.map((m) => (
-        <option key={m.id} value={m.id}>
-          {m.name}
-          {m.price && PRICE[m.price] ? `  ${PRICE[m.price]}` : ''}
-          {m.id === defaultId ? '  (default)' : ''}
-        </option>
-      ))}
-    </NativeSelect>
+    <>
+      {picker}
+      <NativeSelect
+        className={className}
+        size={size}
+        variant={variant}
+        value={model}
+        disabled={!models?.length}
+        title={
+          error ??
+          (noTools(info) ? `${info?.description ?? ''} This model cannot call tools: it can chat, but not query MCP servers.`.trim() : info?.description)
+        }
+        aria-label="Model"
+        onChange={(e) => setModel(e.target.value)}
+        // Keep keys out of a surrounding menu's typeahead.
+        onKeyDown={(e) => e.stopPropagation()}
+      >
+        {!models && <option value="">{error ? 'Models unavailable' : 'Loading models...'}</option>}
+        {models?.map((m) => (
+          <option key={m.id} value={m.id}>
+            {m.name}
+            {m.price && PRICE[m.price] ? `  ${PRICE[m.price]}` : ''}
+            {m.id === defaultId ? '  (default)' : ''}
+            {noTools(m) ? '  (no tools)' : ''}
+          </option>
+        ))}
+      </NativeSelect>
+    </>
   );
 }

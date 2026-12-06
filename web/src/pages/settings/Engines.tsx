@@ -10,6 +10,8 @@ import { Switch } from '@/components/ui/switch';
 import { useLoad } from '../../api';
 import { EngineConnection, useEngineCheck } from '../../components/EngineConnection';
 import type { AcpAgentId, AcpAgentInfo, AcpAgentSettings, ApiConnection, ApiPreset, EngineSettings, SettingsView } from '../../types';
+import { FailoverCard } from './Failover';
+import { OllamaCard } from './Ollama';
 import { MASK, ModelsList } from './shared';
 
 /**
@@ -367,11 +369,13 @@ export function EngineSection({
       acp: { ...engine.acp, [id]: { ...agent(id), enabled: on } },
       coder: !on && engine.coder === id ? undefined : engine.coder,
     });
+  const [ollamaOn, setOllamaOn] = useState(s.engines.some((e) => e.id === 'ollama'));
   const agents = s.acpAgents.filter((a) => enabled(a.id));
   const label = (id: string): string => s.engines.find((e) => e.id === id)?.label ?? id;
   const choices = [
     ...agents.map((a) => ({ id: a.id as string, label: a.label })),
     ...apis.filter((c) => c.id && c.enabled !== false).map((c) => ({ id: `api:${c.id}`, label: c.name || c.id })),
+    ...(ollamaOn ? [{ id: 'ollama', label: 'Ollama' }] : []),
   ];
   const setApi = (i: number, patch: Partial<ApiConnection>): void => {
     const old = apis[i];
@@ -471,6 +475,8 @@ export function EngineSection({
             onUseDefault={() => setEngine({ default: a.id })}
           />
         ))}
+        <div className="text-sm font-medium">Local models</div>
+        <OllamaCard isDefault={engine.default === 'ollama'} onEnabled={setOllamaOn} onUseDefault={() => setEngine({ default: 'ollama' })} />
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="flex flex-col gap-1">
             <div className="text-sm font-medium">API connections</div>
@@ -499,6 +505,8 @@ export function EngineSection({
             onRemove={() => removeApi(i)}
           />
         ))}
+        <div className="text-sm font-medium">Automatic switching</div>
+        <FailoverCard failover={engine.failover} choices={choices} onChange={(failover) => setEngine({ failover })} />
       </CardContent>
     </Card>
   );

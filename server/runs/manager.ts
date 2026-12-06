@@ -10,7 +10,9 @@ import { config, paths } from '../config.js';
 import { all, one, run as dbRun } from '../db.js';
 import { registerBridgeHandlers } from '../engine/bridge.js';
 import { engineFor, isAcpEngine } from '../engine/registry.js';
-import type { EngineSession, PermissionCall, PromptImage, SessionEvent, UsageReport } from '../engine/types.js';
+import { FailoverSession } from '../engine/failover-session.js';
+import { activeFailover, candidatesOf, contextTokensOf } from '../engine/failover-config.js';
+import type { EngineSession, EngineSessionOptions, PermissionCall, PromptImage, SessionEvent, UsageReport } from '../engine/types.js';
 import { bus, notify } from '../events.js';
 import { setMcpWriteGuard } from '../mcp/gateway.js';
 import { issueToken, revokeRunTokens } from '../mcp/tokens.js';
@@ -367,8 +369,7 @@ export class RunManager {
         }),
       );
     }
-    const engine = engineFor(run.meta.engine);
-    const session = engine.createSession({
+    const options: EngineSessionOptions = {
       runId: run.id,
       cwd: run.meta.cwd,
       agent: opts.agent,
@@ -405,17 +406,55 @@ export class RunManager {
       onUsage: opts.tap?.onUsage,
       env: opts.env,
       askPermission: opts.askPermission,
-    });
+    };
+    const failover = opts.tap ? undefined : activeFailover();
+    const session = failover ? this.failoverSession(run, options, opts.agent, failover) : engineFor(run.meta.engine).createSession(options);
     run.sessions.add(session);
     await session.start();
     opts.tap?.onStarted?.(session);
     // Shown in the message box: what the engine runs with when no choice was made.
-    if ((session.model && !run.meta.model) || (session.effort && !run.meta.effort)) {
+    if (!run.meta.fallback && ((session.model && !run.meta.model) || (session.effort && !run.meta.effort))) {
       run.meta.model ??= session.model;
       run.meta.effort ??= session.effort;
       run.emit();
     }
     return session;
+  }
+
+  /** The session of a run that may move to another engine when its own cannot continue. Comparisons never do: they measure one model. */
+  private failoverSession(
+    run: Run,
+    options: EngineSessionOptions,
+    agent: string | undefined,
+    failover: NonNullable<ReturnType<typeof activeFailover>>,
+  ): EngineSession {
+    const shell = ['implement', 'subtask', 'test', 'fix', 'autopilot', 'publish'].includes(run.kind);
+    return new FailoverSession(options, agent, {
+      preferred: { engine: run.meta.engine, model: run.meta.model },
+      needs: { shell, tools: run.meta.servers.length > 0 || run.kind === 'chat' },
+      candidates: () => candidatesOf(activeFailover()?.chain ?? failover.chain),
+      contextTokens: contextTokensOf,
+      creditMinutes: () => activeFailover()?.creditMinutes,
+      history: (max) => run.historyText(max),
+      tools: () => {
+        const lastUser = run.transcript.map((m) => m.role).lastIndexOf('user');
+        return run.transcript
+          .slice(lastUser + 1)
+          .filter((m) => m.role === 'tool' && m.tool)
+          .map((m) => ({ title: m.tool!.title, status: m.tool!.status }));
+      },
+      taskInPrompt: run.kind !== 'chat',
+      cwd: run.meta.cwd,
+      stopped: () => run.stopped,
+      switched: (from, to, reason) => {
+        const label = (s: { engine: string; model?: string }): string => `${s.engine}${s.model ? ` (${s.model})` : ''}`;
+        const preferred = to.engine === run.meta.engine && (to.model ?? '') === (run.meta.model ?? '');
+        run.meta.fallback = preferred ? undefined : { engine: to.engine, model: to.model, reason, at: Date.now() };
+        run.meta.switches = [...(run.meta.switches ?? []), { at: Date.now(), from: label(from), to: label(to), reason }].slice(-20);
+        run.push('system', preferred ? `Back on ${label(to)}: ${reason}.` : `Switched from ${label(from)} to ${label(to)} to keep going: ${reason}`);
+        run.emit();
+      },
+    });
   }
 
   private async onPermission(run: Run, call: PermissionCall, readOnly: boolean): Promise<boolean> {
@@ -528,7 +567,15 @@ export class RunManager {
 
   // ---------- Investigate chat ----------
 
-  createChat(input: { message: string; images?: ImageInput[]; servers?: string[]; environment?: string; model?: string; effort?: string }): Run {
+  createChat(input: {
+    message: string;
+    images?: ImageInput[];
+    servers?: string[];
+    environment?: string;
+    engine?: string;
+    model?: string;
+    effort?: string;
+  }): Run {
     return createChat(this, input);
   }
 
@@ -537,7 +584,7 @@ export class RunManager {
   }
 
   /** Changes the model, effort, MCP servers or environment of a chat; they apply from the next message. */
-  configureChat(run: Run, change: Partial<Pick<RunMeta, 'model' | 'effort' | 'servers' | 'environment'>>): void {
+  configureChat(run: Run, change: Partial<Pick<RunMeta, 'engine' | 'model' | 'effort' | 'servers' | 'environment'>>): void {
     return configureChat(this, run, change);
   }
 
@@ -666,8 +713,9 @@ export class RunManager {
     mode: ImplementMode = 'container',
     model?: string,
     shared?: { storyId: number },
+    engine?: string,
   ): Promise<Run> {
-    return startImplement(this, area, workItemId, repo, mode, model, shared);
+    return startImplement(this, area, workItemId, repo, mode, model, shared, engine);
   }
 
   /** Sets the work item to Active and assigns it to you in Azure DevOps; never blocks the run. */
@@ -676,8 +724,8 @@ export class RunManager {
   }
 
   /** Opens the single pull request of a story whose tasks were coded on its shared branch. */
-  startPublish(area: TrackerArea, storyId: number, taskIds: number[], repo: RepoConfig, model?: string): Promise<Run> {
-    return startPublish(this, area, storyId, taskIds, repo, model);
+  startPublish(area: TrackerArea, storyId: number, taskIds: number[], repo: RepoConfig, model?: string, engine?: string): Promise<Run> {
+    return startPublish(this, area, storyId, taskIds, repo, model, engine);
   }
 
   startSubtask(area: TrackerArea, workItemId: number, auto = false, instructions?: string): Promise<Run> {
@@ -774,7 +822,7 @@ export class RunManager {
 
   /** Auto-pilot: brings a pull request branch up to date with its base, fixes conflicts, failing checks and review comments, pushes, and replies to each comment. */
   startAutopilot(
-    input: { workItemId?: number; areaName?: string; repo: RepoConfig; branch: string; prUrl: string; prompt: string; model?: string },
+    input: { workItemId?: number; areaName?: string; repo: RepoConfig; branch: string; prUrl: string; prompt: string; model?: string; engine?: string },
     onEnd: (run: Run) => Promise<void>,
   ): Promise<Run> {
     return startAutopilot(this, input, onEnd);

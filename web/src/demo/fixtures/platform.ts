@@ -14,6 +14,7 @@ import type { ConsoleState, PersonRef, SettingsView, SignInStatus, TrackerArea, 
 import { DemoHttpError, route } from '../router';
 import { ago, clone, DAY, emit, HOUR, MINUTE, newId, notify, sleep } from '../util';
 import { AREA_NAME, AREA_PATH, FA, GITHUB_ORG, ME, ORG, PEOPLE, PO, PROJECT, REPOS, SPRINT, TASKS, TEAM } from '../world';
+import { ollamaEngine, ollamaModelsView } from './ollama';
 import { auditRows, IMPORT_FILES, importServers, mcpStatusList } from './mcp';
 
 const MASK = '********';
@@ -385,6 +386,7 @@ function settingsView(): SettingsView {
     engines: [
       ...ACP_AGENTS.filter((a) => a.id !== 'custom').map((a) => ({ id: a.id, label: a.label, kind: 'acp' as const })),
       ...(settings.engine.apis ?? []).map((c) => ({ id: `api:${c.id}`, label: c.name, kind: 'api' as const, model: c.model })),
+      ...(ollamaEngine() ? [ollamaEngine()!] : []),
     ],
     acpAgents: ACP_AGENTS,
     apiPresets: API_PRESETS,
@@ -907,7 +909,7 @@ route('POST', '/api/engines/:id/check', (req) => {
   return { ok: true, message: `Connected. ${models.length} model${models.length === 1 ? '' : 's'} available.`, models, defaultId: api?.model ?? 'claude-sonnet-4.5', needsSignIn: false };
 });
 
-route('GET', '/api/models', (): ModelsView => ({ models: MODELS, defaultId: 'claude-sonnet-4.5', configured: settings.engine.copilotModel ?? null, last: { implement: 'claude-sonnet-4.5', chat: 'gpt-5.1' } }));
+route('GET', '/api/models', (req): ModelsView => (req.query.get('engine') === 'ollama' ? ollamaModelsView() : { models: MODELS, defaultId: 'claude-sonnet-4.5', configured: settings.engine.copilotModel ?? null, last: { implement: 'claude-sonnet-4.5', chat: 'gpt-5.1' } }));
 
 function usage(): UsageSummary {
   const now = new Date();

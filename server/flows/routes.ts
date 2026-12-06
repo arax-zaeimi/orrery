@@ -75,6 +75,7 @@ export function registerFlowRoutes(app: FastifyInstance): void {
           templateId: typeof b.templateId === 'string' ? b.templateId : undefined,
           steps: Array.isArray(b.steps) ? (b.steps as { kind: StepKind; scope: StepScope }[]) : undefined,
           model: typeof b.model === 'string' && /^[\w.:-]{1,100}$/.test(b.model) ? b.model : undefined,
+          engine: typeof b.engine === 'string' && /^[\w.:-]{1,60}$/.test(b.engine) ? b.engine : undefined,
           autopilot: b.autopilot === true,
           autoMerge: b.autoMerge === true,
           prMode: prMode(b.prMode),
@@ -94,6 +95,7 @@ export function registerFlowRoutes(app: FastifyInstance): void {
           autopilot: b.autopilot !== false,
           autoMerge: b.autoMerge === true,
           model: typeof b.model === 'string' && /^[\w.:-]{1,100}$/.test(b.model) ? b.model : undefined,
+          engine: typeof b.engine === 'string' && /^[\w.:-]{1,60}$/.test(b.engine) ? b.engine : undefined,
         }),
       ),
     );
@@ -105,7 +107,7 @@ export function registerFlowRoutes(app: FastifyInstance): void {
   });
 
   app.patch('/api/flows/:id', async (req) =>
-    wrap(400, () => view(flows.update(param(req, 'id'), (req.body ?? {}) as { autopilot?: boolean; autoMerge?: boolean }))),
+    wrap(400, () => view(flows.update(param(req, 'id'), (req.body ?? {}) as { autopilot?: boolean; autoMerge?: boolean; model?: string; engine?: string }))),
   );
 
   app.post('/api/flows/:id/pause', async (req) => wrap(400, () => view(flows.pause(param(req, 'id')))));

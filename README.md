@@ -32,9 +32,25 @@ Coding runs need an agent with a shell and files; chat and automations can also 
 | Gemini CLI (`gemini --experimental-acp`)                                      | ACP agent                     | `GEMINI_API_KEY` in Settings, or `gemini` login                                      |
 | Custom ACP agent                                                              | ACP agent                     | Any command that speaks the [Agent Client Protocol](https://agentclientprotocol.com) |
 | Azure AI Foundry / Azure OpenAI, OpenAI, Anthropic, GitHub Models, OpenRouter | OpenAI-compatible API         | API key per connection                                                               |
-| Ollama, LM Studio                                                             | OpenAI-compatible API (local) | None (pick a model that supports tool calls)                                         |
+| Ollama (in Docker or remote)                                                  | Local models                  | None; see [Ollama](#ollama)                                                          |
+| LM Studio                                                                     | OpenAI-compatible API (local) | None (pick a model that supports tool calls)                                         |
 
 An engine is switched on in Settings > Engines only after its connection test passes (signed in, or the API key accepted), and its models are listed from that test. The **default engine** is the engine of every AI feature (chats, investigations, automations, monitoring, implement, review, test and tasking runs) and its models are the ones offered everywhere. Coding runs need a shell, so when the default is an API connection they use the **coding agent** chosen there instead. ACP agents see MCP servers only through the app gateway; API engines call MCP tools in-process, so the same policy and audit apply.
+
+### Ollama
+
+Settings > Engines > Local models runs open models on your own hardware. Switch Ollama on and the app looks for it:
+
+- **In Docker on this machine:** it lists the `ollama/ollama` containers it finds, or installs one for you (image, volume for the models, the GPU when the NVIDIA runtime is there, the context length you set). The API is published on localhost only.
+- **On a remote server:** enter its address (and a bearer key if a proxy asks for one). Enter its RAM and GPU memory too, so the app can judge which models fit: it cannot read a remote machine.
+
+Once the connection works, the installed models are listed (with what is loaded in memory) and Ollama becomes an engine like the others: every picker of a model (chat, flows, work item runs) then also offers the engine. **Find and install models** searches the Ollama library by name and capability (tools, vision, thinking, embedding), shows what each model can do (context window, download size, popularity, last update) and tells for every size whether this machine can run it: fast on the GPU, partly on the GPU, CPU only, tight or too large, with a rough speed. Downloads show their progress and can be cancelled. The library has no search API, so the app reads ollama.com; when it cannot, a built-in list stands in and the sizes are marked approximate. The fit is an estimate (file size, context cache and overhead against the memory that is free).
+
+Ollama models can chat and call tools (a model without tool calling is marked "no tools"), but they have no shell and no repository files, so coding runs (implement, review, test) need an agent.
+
+### Switching engines automatically
+
+Settings > Engines > Automatic switching keeps work going when an engine cannot. Give an ordered list of engines and models; when the engine of a chat or run reports that it is out of credit, rate limited, unreachable or signed out, the app moves to the next usable one in a new session and hands over a summary: why it switched, the conversation so far (as much as the new model's context takes, oldest first dropped), what the previous model already did and, for coding runs, the task and the working directory with the changes made so far. An engine out of credit is skipped for the time you set; chats return to their first engine once it works again. Coding runs only switch to agents, and runs that need tools skip models that cannot call them. A badge on the run shows where it is now and why it moved. Comparisons never switch: they exist to measure one engine.
 
 ## Work trackers
 

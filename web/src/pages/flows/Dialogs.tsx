@@ -9,7 +9,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { itemRef } from '@/lib/utils';
 import { post, useLoad } from '../../api';
-import { ModelSelect, rememberModel, useCodingModelChoice } from '../../components/ModelSelect';
+import { ModelSelect, rememberModel, engineOf, useCodingModelChoice } from '../../components/ModelSelect';
 import { Flow, PrMode, StoryForFlow, Templates } from './shared';
 import { FlowTaskList, PrModeChoice, TaskRow, isProcessTask, pickedFirst, previewSteps } from './Tasks';
 
@@ -35,6 +35,7 @@ export function WatchPrDialog({ open, onClose, navigate }: { open: boolean; onCl
         autopilot,
         autoMerge,
         model: m,
+        engine: engineOf(model),
       });
       setUrl('');
       onClose();
@@ -157,6 +158,7 @@ export function StartFlowDialog({
         tasks: picked.map(({ id, title, repo }) => ({ id, title, repo })),
         templateId,
         model: m,
+        engine: engineOf(model),
         autopilot,
         autoMerge,
         prMode,

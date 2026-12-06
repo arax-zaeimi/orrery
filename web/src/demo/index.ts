@@ -13,6 +13,7 @@ import './fixtures/rabbitmq';
 import './fixtures/config';
 import './fixtures/e2e';
 import './fixtures/compare';
+import './fixtures/ollama';
 import { dispatch, DemoHttpError } from './router';
 import { clone, sleep } from './util';
 

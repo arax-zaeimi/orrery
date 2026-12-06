@@ -140,7 +140,7 @@ export const FEATURES: Feature[] = [
     id: 'settings',
     title: 'Settings and sign-ins',
     summary:
-      'Engines and models, work tracking boards, repositories, git identity, permission level, vendor portals, sign-ins (GitHub, Azure, AWS, Windows), configuration export and import.',
+      'Engines and models (agents, API connections, Ollama in Docker or on a remote server, automatic switching to another engine when one runs out of credit), work tracking boards, repositories, git identity, permission level, vendor portals, sign-ins (GitHub, Azure, AWS, Windows), configuration export and import.',
     pages: [
       '/settings',
       '/settings/general',
@@ -155,6 +155,8 @@ export const FEATURES: Feature[] = [
     prefixes: [
       '/api/settings',
       '/api/engines',
+      '/api/ollama',
+      '/api/failover',
       '/api/github',
       '/api/portals',
       '/api/signins',
@@ -177,10 +179,11 @@ export const FEATURES: Feature[] = [
 
 /** Body and query of the endpoints whose input is not obvious from the path. */
 export const HINTS: Record<string, string> = {
-  'POST /api/chat': 'Starts a new chat. Body { message, servers?: string[], environment?: "dev"|"stg"|"prd"|"local", model? }.',
+  'POST /api/chat':
+    'Starts a new chat. Body { message, servers?: string[], environment?: "dev"|"stg"|"prd"|"local", engine? (an enabled engine id, see GET /api/settings), model? }.',
   'GET /api/runs': 'Query limit?, kind? (chat, implement, test, review, subtask, automation, monitoring...).',
   'POST /api/runs/:id/message': 'Body { text }: a message to a run that waits for input, or the next message of a chat.',
-  'POST /api/runs/:id/settings': 'Body { model?, effort?, servers?, environment? } for a chat, applied from its next message.',
+  'POST /api/runs/:id/settings': 'Body { engine?, model?, effort?, servers?, environment? } for a chat, applied from its next message.',
   'POST /api/runs/archive': 'Body { ids: string[], archived?: boolean }.',
   'GET /api/workitems': 'Query area?, view? ("sprint" default or "backlog"), iteration?, refresh?=1. Items carry the actions allowed on them.',
   'GET /api/workitems/search': 'Query q (text or id), area?.',
@@ -209,10 +212,10 @@ export const HINTS: Record<string, string> = {
   'POST /api/compare/:id/judge': 'Re-scores the results. Body { judge?: { engine, model? } }.',
   'GET /api/compare/:id/candidates/:cid/files/:name': 'name: patch, answer, verify or events (plain text).',
   'POST /api/flows':
-    'Starts a flow. Body { area, story: { id, title, url? }, tasks: [{ id, title, repo }], templateId? (GET /api/flows/templates) or steps?: [{ kind, scope }], model?, autopilot?, autoMerge?, prMode?: "single"|"per-task" }. GET /api/flows/stories lists stories with their tasks.',
-  'POST /api/flows/pull-request': 'Adopts an existing pull request into a flow. Body { url, autopilot? (default true), autoMerge?, model? }.',
+    'Starts a flow. Body { area, story: { id, title, url? }, tasks: [{ id, title, repo }], templateId? (GET /api/flows/templates) or steps?: [{ kind, scope }], model?, engine? (a coding agent), autopilot?, autoMerge?, prMode?: "single"|"per-task" }. GET /api/flows/stories lists stories with their tasks.',
+  'POST /api/flows/pull-request': 'Adopts an existing pull request into a flow. Body { url, autopilot? (default true), autoMerge?, model?, engine? }.',
   'PUT /api/flows/:id/tasks': 'Body { tasks: [{ id, title, repo }], prMode? }.',
-  'PATCH /api/flows/:id': 'Body { autopilot?, autoMerge? }.',
+  'PATCH /api/flows/:id': 'Body { autopilot?, autoMerge?, model?, engine? }.',
   'POST /api/flows/:id/steps/:stepId/:action': 'action: skip, retry, remove, continue, merge or set-pr (body { value: PR URL }).',
   'POST /api/flows/:id/steps/:stepId/findings': 'Body { decisions: [{ id, action: "fix"|"accept", reason? }], repo? }.',
   'PUT /api/flows/templates': 'Body { id?, name, steps: [{ kind, scope }] } (kinds from GET /api/flows/templates).',
@@ -291,6 +294,8 @@ const BLOCKED_CHANGES: [string, string][] = [
   ['/api/update', 'updating the app belongs to the user'],
   ['/api/mcp', 'MCP servers run commands, hold credentials and carry the read-only rules'],
   ['/api/settings', 'settings hold the permission level, engines, repositories and tokens'],
+  ['/api/ollama', 'installing Ollama and downloading models run commands and use disk and memory of the machine'],
+  ['/api/failover', 'the engine switching state belongs to the user'],
   ['/api/library', 'agents and skills are the instructions every run follows'],
   ['/api/portals', 'portals hold credentials'],
   ['/api/team-chat', 'channels hold webhook URLs'],

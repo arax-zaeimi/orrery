@@ -245,6 +245,7 @@ export class FlowService {
     templateId?: string;
     steps?: { kind: StepKind; scope: StepScope }[];
     model?: string;
+    engine?: string;
     autopilot: boolean;
     autoMerge: boolean;
     prMode?: PrMode;
@@ -261,7 +262,7 @@ export class FlowService {
    * Takes over a GitHub pull request opened outside Orrery: the auto-pilot handles its checks, conflicts and comments
    * until it is ready to merge, then it is merged by you (or by auto-merge). No work item is changed.
    */
-  adoptPr(input: { url: string; autopilot: boolean; autoMerge: boolean; model?: string }): Promise<Flow> {
+  adoptPr(input: { url: string; autopilot: boolean; autoMerge: boolean; model?: string; engine?: string }): Promise<Flow> {
     return adoptPr(this, input);
   }
 
@@ -293,7 +294,7 @@ export class FlowService {
 
   // ---------- user actions ----------
 
-  update(id: string, patch: { autopilot?: boolean; autoMerge?: boolean; model?: string }): Flow {
+  update(id: string, patch: { autopilot?: boolean; autoMerge?: boolean; model?: string; engine?: string }): Flow {
     return update(this, id, patch);
   }
 

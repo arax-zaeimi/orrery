@@ -5,7 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Orrery</title>
     <script>
-      if (localStorage.getItem('orrery.theme') === 'light') document.documentElement.classList.remove('dark');
+      // Applies the saved theme before first paint. Keep the light list in step with THEMES in src/theme.ts.
+      (function () {
+        var stored = localStorage.getItem('orrery.theme') || '';
+        var id = { dark: 'github-dark', light: 'github-light' }[stored] || stored || 'github-dark';
+        var root = document.documentElement;
+        root.dataset.theme = id;
+        if (id === 'github-light') root.classList.remove('dark');
+      })();
     </script>
     <link
       rel="icon"

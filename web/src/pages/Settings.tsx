@@ -11,6 +11,7 @@ import {
   KeyRoundIcon,
   LayoutListIcon,
   MessageSquareIcon,
+  PaletteIcon,
   PlusIcon,
   RocketIcon,
   SearchIcon,
@@ -42,6 +43,7 @@ import { PortalSettings } from './settings/Portals';
 import { ReviewWatchSettings } from './settings/Reviews';
 import { NotificationSettings } from './settings/Notifications';
 import { DemoModeSettings } from './settings/Demo';
+import { AppearanceSettings } from './settings/Appearance';
 
 export function SettingsForm({ sections = ['engine', 'agents', 'ado', 'repos', 'git'], onSaved }: { sections?: string[]; onSaved?: () => void }) {
   const loaded = useLoad<SettingsView>('/api/settings');
@@ -277,7 +279,7 @@ export function SettingsForm({ sections = ['engine', 'agents', 'ado', 'repos', '
   );
 }
 
-interface SettingsSection {
+export interface SettingsSection {
   id: string;
   /** Former ids, so old links still open the section. */
   aliases?: string[];
@@ -287,7 +289,7 @@ interface SettingsSection {
   render: () => ReactNode;
 }
 
-const SETTINGS_GROUPS: { group: string; sections: SettingsSection[] }[] = [
+export const SETTINGS_GROUPS: { group: string; sections: SettingsSection[] }[] = [
   {
     group: 'Workspace',
     sections: [
@@ -367,6 +369,13 @@ const SETTINGS_GROUPS: { group: string; sections: SettingsSection[] }[] = [
   {
     group: 'This browser',
     sections: [
+      {
+        id: 'appearance',
+        label: 'Appearance',
+        icon: <PaletteIcon />,
+        description: 'Pick a look for the app. Each one sets the colors, font and shape together.',
+        render: () => <AppearanceSettings />,
+      },
       {
         id: 'notifications',
         label: 'Notifications',

@@ -1,6 +1,9 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @import '@fontsource-variable/inter';
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/geist-mono';
+@import '@fontsource/instrument-serif';
 
 @custom-variant dark (&:is(.dark *));
 
@@ -14,6 +17,11 @@
   --app-font: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif;
   --app-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
   --app-font-features: normal;
+  --app-display: var(--app-font);
+  --ok: #1a7f37;
+  --warn: #9a6700;
+  --bad: #cf222e;
+  --info: #8250df;
   --radius: 0.375rem;
   --background: #ffffff;
   --foreground: #1f2328;
@@ -169,9 +177,60 @@
   --code: #272c36;
 }
 
+/* State colours for the dark themes; Mission Control sets its own below. */
+.dark {
+  --ok: #3fb950;
+  --warn: #d29922;
+  --bad: #f85149;
+  --info: #a371f7;
+}
+
+/* Mission Control: deep navy, brass for what is yours to act on, teal for what is healthy. The default look. */
+[data-theme='mission-control'] {
+  color-scheme: dark;
+  --app-font: 'Geist Variable', 'Segoe UI', system-ui, sans-serif;
+  --app-mono: 'Geist Mono Variable', 'Cascadia Code', Consolas, monospace;
+  --app-display: 'Instrument Serif', Georgia, serif;
+  --app-font-features: 'ss01', 'cv11';
+  --radius: 0.625rem;
+  --background: #070b14;
+  --foreground: #e8ebf4;
+  --card: #0c1220;
+  --card-foreground: #e8ebf4;
+  --popover: #111a2d;
+  --popover-foreground: #e8ebf4;
+  --primary: #e6b95e;
+  --primary-foreground: #1a1404;
+  --secondary: #111a2d;
+  --secondary-foreground: #e8ebf4;
+  --muted: #0c1220;
+  --muted-foreground: #8e9ab8;
+  --accent: #16213a;
+  --accent-foreground: #e8ebf4;
+  --destructive: #ff7b6b;
+  --border: #1a2540;
+  --input: #2a3a5f;
+  --ring: #e6b95e;
+  --sidebar: #070b14;
+  --sidebar-foreground: #c4cce0;
+  --sidebar-accent: #16213a;
+  --sidebar-accent-foreground: #e8ebf4;
+  --sidebar-border: #1a2540;
+  --code: #050810;
+  --ok: #4fd1c5;
+  --warn: #e6b95e;
+  --bad: #ff7b6b;
+  --info: #a99cff;
+}
+
 @theme inline {
   --font-sans: var(--app-font);
   --font-mono: var(--app-mono);
+  --font-display: var(--app-display);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+  --color-info: var(--info);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);

@@ -1,32 +1,10 @@
-import {
-  ActivityIcon,
-  BotIcon,
-  CalendarClockIcon,
-  ClipboardListIcon,
-  FlaskConicalIcon,
-  GitCompareArrowsIcon,
-  GitPullRequestIcon,
-  LockIcon,
-  MessageSquareTextIcon,
-  PanelLeftIcon,
-  PanelRightIcon,
-  PlugIcon,
-  RabbitIcon,
-  RocketIcon,
-  RouteIcon,
-  ScrollTextIcon,
-  ServerIcon,
-  SearchIcon,
-  SettingsIcon,
-  ShieldCheckIcon,
-  SparklesIcon,
-  WorkflowIcon,
-} from 'lucide-react';
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
+import { FlaskConicalIcon, HouseIcon, LockIcon, PanelLeftIcon, PanelRightIcon, SettingsIcon } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { CommandPalette, useCommandPaletteShortcut, useThemeCommands } from '@/components/CommandPalette';
 import type { Command } from '@/lib/commands';
 import { Spinner } from '@/components/ui/spinner';
+import { TopNav } from '@/components/TopNav';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { SessionsPanel, useSessionsPrefs, useSessionsTree } from '@/components/SessionsPanel';
 import { ReviewRequests, useReviewRequests } from '@/components/ReviewRequests';
@@ -57,6 +35,8 @@ import { LibraryPage } from './pages/Library';
 import { SETTINGS_GROUPS, SettingsPage } from './pages/Settings';
 import { LoginPage, SetupPage } from './pages/Setup';
 import { WorkItemsPage } from './pages/WorkItems';
+import { HomePage } from './home/HomePage';
+import { type NavSignal, ORBITS } from './nav-model';
 import type { McpStatus, RunSnapshot } from './types';
 
 export interface AuthState {
@@ -67,102 +47,11 @@ export interface AuthState {
   setupCompleted: boolean;
 }
 
-interface NavItem {
-  path: string;
-  label: string;
-  icon: ReactNode;
-  children?: NavItem[];
-}
-
-/**
- * Grouped by what the user is doing, in the order a day usually goes: work with agents, ship the result,
- * keep systems running, then look after the agents themselves. Settings sits in the footer, not in the list.
- */
-const NAV: { group: string; items: NavItem[] }[] = [
-  {
-    group: 'Work',
-    items: [
-      { path: '/investigate', label: 'Chat', icon: <MessageSquareTextIcon /> },
-      { path: '/runs', label: 'Runs', icon: <WorkflowIcon /> },
-      { path: '/workitems', label: 'Work items', icon: <ClipboardListIcon /> },
-      { path: '/flows', label: 'Flows', icon: <RouteIcon /> },
-    ],
-  },
-  {
-    group: 'Ship',
-    items: [
-      { path: '/e2e', label: 'E2E tests', icon: <FlaskConicalIcon /> },
-      { path: '/deployments', label: 'Deployments', icon: <RocketIcon /> },
-      { path: '/dependabot', label: 'Dependabot', icon: <GitPullRequestIcon /> },
-    ],
-  },
-  {
-    group: 'Operate',
-    items: [
-      {
-        path: '/monitoring',
-        label: 'Monitoring',
-        icon: <ActivityIcon />,
-        children: [
-          { path: '/monitoring', label: 'Reports', icon: <ScrollTextIcon /> },
-          { path: '/monitoring/services', label: 'Services', icon: <ServerIcon /> },
-        ],
-      },
-      { path: '/rabbitmq', label: 'RabbitMQ', icon: <RabbitIcon /> },
-      { path: '/automations', label: 'Automations', icon: <CalendarClockIcon /> },
-    ],
-  },
-  {
-    group: 'Agents',
-    items: [
-      { path: '/library', label: 'Agents & skills', icon: <BotIcon /> },
-      { path: '/mcp', label: 'MCP servers', icon: <PlugIcon /> },
-      { path: '/compare', label: 'Compare models', icon: <GitCompareArrowsIcon /> },
-      { path: '/audit', label: 'Audit', icon: <ShieldCheckIcon /> },
-    ],
-  },
-];
-
-/** What a menu item has to say: the most important state as one small badge, every state in its tooltip. */
-interface NavSignal {
-  tone: 'error' | 'attention' | 'ready' | 'active';
-  /** Shown in the badge; a spinner when busy without a count, "!" otherwise. */
-  count?: number;
-  busy?: boolean;
-  tooltip: string;
-}
-
-const TONES: Record<NavSignal['tone'], string> = {
-  error: 'bg-destructive text-white',
-  attention: 'bg-amber-500 text-amber-950',
-  ready: 'bg-emerald-500 text-emerald-950',
-  active: 'bg-sky-500/15 text-sky-600 dark:text-sky-300',
-};
-
-function NavBadge({ signal: s }: { signal: NavSignal }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span
-          className={cn(
-            'inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums',
-            TONES[s.tone],
-          )}
-          aria-label={s.tooltip}
-        >
-          {s.count !== undefined ? s.count : s.busy ? <Spinner className="size-3" /> : '!'}
-        </span>
-      </TooltipTrigger>
-      <TooltipContent side="right">{s.tooltip}</TooltipContent>
-    </Tooltip>
-  );
-}
-
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 const tooltipOf = (...parts: (string | false | undefined)[]): string => parts.filter(Boolean).join(' · ');
 
 function useHashPath(): [string, (p: string) => void] {
-  const read = (): string => window.location.hash.replace(/^#/, '') || '/investigate';
+  const read = (): string => window.location.hash.replace(/^#/, '') || '/home';
   const [path, setPath] = useState(read);
   useEffect(() => {
     const on = (): void => setPath(read());
@@ -258,26 +147,28 @@ function Shell() {
       page = <SettingsPage section={id} />;
       break;
     case 'setup':
-      page = <SetupPage passphraseSet onFinished={() => navigate('/investigate')} />;
+      page = <SetupPage passphraseSet onFinished={() => navigate('/home')} />;
+      break;
+    case 'investigate':
+      page = <InvestigatePage runId={id} navigate={navigate} />;
       break;
     default:
-      page = <InvestigatePage runId={id} navigate={navigate} />;
+      page = <HomePage navigate={navigate} />;
   }
   const [paletteOpen, setPaletteOpen] = useState(false);
   useCommandPaletteShortcut(setPaletteOpen);
   const themeCommands = useThemeCommands();
   const commands = useMemo<Command[]>(
     () => [
-      ...NAV.flatMap((g) =>
-        g.items.flatMap((n) =>
-          [n, ...(n.children ?? [])].map((i) => ({
-            id: `go:${i.path}`,
-            label: i === n || !n.children ? i.label : `${n.label}: ${i.label}`,
-            group: g.group,
-            icon: i.icon,
-            run: () => navigate(i.path),
-          })),
-        ),
+      { id: 'go:/home', label: 'Home', group: 'Go to', icon: <HouseIcon />, keywords: 'dashboard widgets overview', run: () => navigate('/home') },
+      ...ORBITS.flatMap((o) =>
+        o.items.map((i) => ({
+          id: `go:${i.path}`,
+          label: i.label,
+          group: o.label,
+          icon: i.icon,
+          run: () => navigate(i.path),
+        })),
       ),
       ...SETTINGS_GROUPS.flatMap((g) =>
         g.sections.map((s) => ({
@@ -429,140 +320,78 @@ function Shell() {
         return undefined;
     }
   };
-  const indicators = (p: string): ReactNode => {
-    const signal = signalOf(p);
-    return signal && <NavBadge signal={signal} />;
-  };
+  const sessionsPending = signalOf('sessions');
+  const tools = (
+    <>
+      <UsageWidget />
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={sessions.open ? 'Hide the sessions panel' : 'Show the sessions panel'}
+            aria-pressed={sessions.open}
+            className={cn('relative', sessions.open && 'bg-accent text-primary')}
+            onClick={() => updateSessions({ open: !sessions.open })}
+          >
+            {sessions.side === 'right' ? <PanelRightIcon /> : <PanelLeftIcon />}
+            {sessionsPending && (
+              <span className={cn('absolute top-1 right-1 size-1.5 rounded-full', sessionsPending.tone === 'attention' ? 'bg-warn' : 'bg-info')} />
+            )}
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>
+          {sessionsPending ? `Sessions: ${sessionsPending.tooltip}` : sessions.open ? 'Hide the sessions panel' : 'Show the sessions panel'}
+        </TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={isDemoMode() ? 'Exit demo mode' : 'Try demo mode'}
+            aria-pressed={isDemoMode()}
+            className={cn(isDemoMode() && 'bg-info/15 text-info')}
+            onClick={() => setDemoMode(!isDemoMode())}
+          >
+            <FlaskConicalIcon />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>{isDemoMode() ? 'Exit demo mode' : 'Try demo mode: explore with fictitious data'}</TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button variant="ghost" size="icon-sm" asChild className={cn(path.startsWith('/settings') && 'bg-accent text-primary')}>
+            <a href="#/settings" aria-label="Settings" aria-current={path.startsWith('/settings') ? 'page' : undefined}>
+              <SettingsIcon />
+            </a>
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>Settings</TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button variant="ghost" size="icon-sm" aria-label="Lock" onClick={() => void post('/api/auth/logout').then(() => window.location.reload())}>
+            <LockIcon />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>Lock the app</TooltipContent>
+      </Tooltip>
+    </>
+  );
   return (
     <TooltipProvider>
       <AnnouncementDialog items={deploys.data?.items ?? []} onChanged={() => deploys.reload()} navigate={navigate} />
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} commands={commands} />
-      <div className="flex h-full">
-        <aside className="flex w-60 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
-          <div className="flex h-14 items-center gap-2.5 px-4">
-            <div className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm">
-              <SparklesIcon className="size-4" />
-            </div>
-            <div className="flex flex-col leading-tight">
-              <span className="text-sm font-semibold">Orrery</span>
-              <span className="text-[11px] text-muted-foreground">Dreams Come True</span>
-            </div>
-          </div>
-          <div className="px-2 pb-1">
-            <button
-              type="button"
-              data-slot="sidebar-button"
-              onClick={() => setPaletteOpen(true)}
-              className="flex h-8 w-full cursor-pointer items-center gap-2 rounded-md border border-sidebar-border px-2 text-sm text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-            >
-              <SearchIcon className="size-4 shrink-0" />
-              <span className="flex-1 text-left">Go to...</span>
-              <kbd className="font-sans text-[11px]">Ctrl K</kbd>
-            </button>
-          </div>
-          <nav className="flex flex-1 flex-col gap-4 overflow-y-auto px-2 py-3">
-            <button
-              type="button"
-              data-slot="sidebar-button"
-              aria-pressed={sessions.open}
-              title={sessions.open ? 'Hide the sessions panel' : 'Show the sessions panel'}
-              onClick={() => updateSessions({ open: !sessions.open })}
-              className={cn(
-                'flex h-8 cursor-pointer items-center gap-2.5 rounded-md px-2 text-sm text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground',
-                sessions.open && 'font-medium [&>svg]:text-primary',
-              )}
-            >
-              {sessions.side === 'right' ? <PanelRightIcon /> : <PanelLeftIcon />}
-              <span className="flex-1 truncate text-left">Sessions</span>
-              {indicators('sessions')}
-            </button>
-            {NAV.map((g) => (
-              <div key={g.group} className="flex flex-col gap-0.5">
-                <div className="px-2 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{g.group}</div>
-                {g.items.map((n) => {
-                  const on = path.startsWith(n.path);
-                  const childOn = (c: NavItem): boolean =>
-                    n.children!.filter((x) => path.startsWith(x.path)).sort((a, b) => b.path.length - a.path.length)[0] === c;
-                  return (
-                    <div key={n.path} className="flex flex-col gap-0.5">
-                      <a
-                        href={`#${n.path}`}
-                        className={cn(
-                          'flex h-8 items-center gap-2.5 rounded-md px-2 text-sm text-sidebar-foreground no-underline transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:no-underline [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground',
-                          on && !n.children && 'bg-sidebar-accent font-medium text-sidebar-accent-foreground [&>svg]:text-primary',
-                          on && n.children && 'font-medium [&>svg]:text-primary',
-                        )}
-                      >
-                        {n.icon}
-                        <span className="flex-1 truncate">{n.label}</span>
-                        {indicators(n.path)}
-                      </a>
-                      {n.children?.map((c) => (
-                        <a
-                          key={c.path}
-                          href={`#${c.path}`}
-                          className={cn(
-                            'ml-4 flex h-7 items-center gap-2 rounded-md border-l border-sidebar-border pl-3 pr-2 text-[13px] text-sidebar-foreground no-underline transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:no-underline [&>svg]:size-3.5 [&>svg]:shrink-0 [&>svg]:text-muted-foreground',
-                            childOn(c) && 'bg-sidebar-accent font-medium text-sidebar-accent-foreground [&>svg]:text-primary',
-                          )}
-                        >
-                          {c.icon}
-                          <span className="flex-1 truncate">{c.label}</span>
-                        </a>
-                      ))}
-                    </div>
-                  );
-                })}
-              </div>
-            ))}
-          </nav>
-          <div className="flex items-center gap-1 border-t border-sidebar-border p-2">
-            <a
-              href="#/settings"
-              aria-current={path.startsWith('/settings') ? 'page' : undefined}
-              className={cn(
-                'flex h-8 flex-1 items-center gap-2.5 rounded-md px-2 text-sm text-sidebar-foreground no-underline transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:no-underline [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground',
-                path.startsWith('/settings') && 'bg-sidebar-accent font-medium text-sidebar-accent-foreground [&>svg]:text-primary',
-              )}
-            >
-              <SettingsIcon />
-              Settings
-            </a>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={isDemoMode() ? 'Exit demo mode' : 'Try demo mode'}
-                  aria-pressed={isDemoMode()}
-                  className={cn(isDemoMode() && 'bg-violet-500/15 text-violet-600 dark:text-violet-300')}
-                  onClick={() => setDemoMode(!isDemoMode())}
-                >
-                  <FlaskConicalIcon />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>{isDemoMode() ? 'Exit demo mode' : 'Try demo mode: explore with fictitious data'}</TooltipContent>
-            </Tooltip>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon-sm" aria-label="Lock" onClick={() => void post('/api/auth/logout').then(() => window.location.reload())}>
-                  <LockIcon />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Lock the app</TooltipContent>
-            </Tooltip>
-          </div>
-        </aside>
-        {sessions.open && sessions.side === 'left' && sessionsPanel}
-        <div className="relative isolate flex min-w-0 flex-1 flex-col">
-          <header className="relative z-20 flex h-11 shrink-0 items-center justify-end gap-2 border-b bg-background/80 px-4 backdrop-blur">
-            <UsageWidget />
-          </header>
-          <UpdateBanner activeRuns={active} />
-          {isDemoMode() && <DemoBanner navigate={navigate} />}
-          <main className="min-h-0 flex-1 overflow-auto">{page}</main>
+      <div className="flex h-full flex-col">
+        <TopNav path={path} signalOf={signalOf} onSearch={() => setPaletteOpen(true)} tools={tools} />
+        <UpdateBanner activeRuns={active} />
+        {isDemoMode() && <DemoBanner navigate={navigate} />}
+        <div className="flex min-h-0 flex-1">
+          {sessions.open && sessions.side === 'left' && sessionsPanel}
+          <main className="relative isolate min-h-0 min-w-0 flex-1 overflow-auto">{page}</main>
+          {sessions.open && sessions.side === 'right' && sessionsPanel}
         </div>
-        {sessions.open && sessions.side === 'right' && sessionsPanel}
       </div>
     </TooltipProvider>
   );

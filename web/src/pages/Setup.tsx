@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { post, useEvents, useLoad } from '../api';
 import { RunPanel } from '../components/RunPanel';
 import { SignIns } from '../components/SignIns';
+import { setDemoMode } from '../demo/mode';
 import type { McpStatus, RunSnapshot } from '../types';
 import { McpServersPage } from './McpServers';
 import { SettingsForm } from './Settings';
@@ -101,7 +102,10 @@ export function SetupPage({ onFinished, passphraseSet }: { onFinished: () => voi
               </Alert>
             )}
           </CardContent>
-          <CardFooter className="justify-end">
+          <CardFooter className="justify-between gap-2">
+            <Button variant="ghost" onClick={() => setDemoMode(true)} title="Explore every feature with simulated data. Nothing is saved or connected.">
+              <FlaskConicalIcon /> Just exploring? Try the demo
+            </Button>
             <Button disabled={pass.length < 8} onClick={() => void savePassphrase()}>
               Continue <ArrowRightIcon />
             </Button>
@@ -244,6 +248,14 @@ export function LoginPage({ onLoggedIn }: { onLoggedIn: () => void }) {
           )}
           <Button className="w-full" onClick={() => void login()}>
             <LockOpenIcon /> Unlock
+          </Button>
+          <Button
+            variant="ghost"
+            className="w-full"
+            onClick={() => setDemoMode(true)}
+            title="Explore every feature with simulated data. Nothing is saved or connected."
+          >
+            <FlaskConicalIcon /> Explore with demo data
           </Button>
         </CardContent>
       </Card>

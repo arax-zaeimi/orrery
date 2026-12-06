@@ -8,7 +8,6 @@ import {
   GitPullRequestIcon,
   LockIcon,
   MessageSquareTextIcon,
-  MoonIcon,
   PanelLeftIcon,
   PanelRightIcon,
   PlugIcon,
@@ -17,14 +16,16 @@ import {
   RouteIcon,
   ScrollTextIcon,
   ServerIcon,
+  SearchIcon,
   SettingsIcon,
   ShieldCheckIcon,
   SparklesIcon,
-  SunIcon,
   WorkflowIcon,
 } from 'lucide-react';
-import { type ReactNode, useCallback, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { CommandPalette, useCommandPaletteShortcut, useThemeCommands } from '@/components/CommandPalette';
+import type { Command } from '@/lib/commands';
 import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { SessionsPanel, useSessionsPrefs, useSessionsTree } from '@/components/SessionsPanel';
@@ -34,9 +35,9 @@ import { UpdateBanner } from '@/components/UpdateBanner';
 import { DemoBanner } from '@/components/DemoBanner';
 import { cn } from '@/lib/utils';
 import { useBrowserNotifications } from '@/lib/notifications';
-import { useTheme } from '@/theme';
+import '@/theme';
 import { get, post, useEvents, useLoad } from './api';
-import { isDemoMode } from './demo/mode';
+import { isDemoMode, setDemoMode } from './demo/mode';
 import { AutomationsPage } from './pages/Automations';
 import { ComparePage } from './pages/Compare';
 import { DeploymentsPage } from './pages/Deployments';
@@ -53,7 +54,7 @@ import { ServicesPage } from './pages/monitoring/Services';
 import { RabbitMqPage } from './pages/RabbitMq';
 import { AuditPage } from './pages/Audit';
 import { LibraryPage } from './pages/Library';
-import { SettingsPage } from './pages/Settings';
+import { SETTINGS_GROUPS, SettingsPage } from './pages/Settings';
 import { LoginPage, SetupPage } from './pages/Setup';
 import { WorkItemsPage } from './pages/WorkItems';
 import type { McpStatus, RunSnapshot } from './types';
@@ -73,60 +74,51 @@ interface NavItem {
   children?: NavItem[];
 }
 
+/**
+ * Grouped by what the user is doing, in the order a day usually goes: work with agents, ship the result,
+ * keep systems running, then look after the agents themselves. Settings sits in the footer, not in the list.
+ */
 const NAV: { group: string; items: NavItem[] }[] = [
   {
-    group: 'Daily',
+    group: 'Work',
     items: [
       { path: '/investigate', label: 'Chat', icon: <MessageSquareTextIcon /> },
       { path: '/runs', label: 'Runs', icon: <WorkflowIcon /> },
+      { path: '/workitems', label: 'Work items', icon: <ClipboardListIcon /> },
+      { path: '/flows', label: 'Flows', icon: <RouteIcon /> },
+    ],
+  },
+  {
+    group: 'Ship',
+    items: [
+      { path: '/e2e', label: 'E2E tests', icon: <FlaskConicalIcon /> },
+      { path: '/deployments', label: 'Deployments', icon: <RocketIcon /> },
+      { path: '/dependabot', label: 'Dependabot', icon: <GitPullRequestIcon /> },
+    ],
+  },
+  {
+    group: 'Operate',
+    items: [
       {
         path: '/monitoring',
         label: 'Monitoring',
         icon: <ActivityIcon />,
         children: [
           { path: '/monitoring', label: 'Reports', icon: <ScrollTextIcon /> },
-          {
-            path: '/monitoring/services',
-            label: 'Services',
-            icon: <ServerIcon />,
-          },
+          { path: '/monitoring/services', label: 'Services', icon: <ServerIcon /> },
         ],
       },
-      {
-        path: '/dependabot',
-        label: 'Dependabot',
-        icon: <GitPullRequestIcon />,
-      },
-    ],
-  },
-  {
-    group: 'Delivery',
-    items: [
-      { path: '/workitems', label: 'Work items', icon: <ClipboardListIcon /> },
-      { path: '/flows', label: 'Flows', icon: <RouteIcon /> },
-      { path: '/e2e', label: 'E2E tests', icon: <FlaskConicalIcon /> },
-      { path: '/compare', label: 'Compare models', icon: <GitCompareArrowsIcon /> },
-      { path: '/deployments', label: 'Deployments', icon: <RocketIcon /> },
-    ],
-  },
-  {
-    group: 'Tools',
-    items: [
-      {
-        path: '/automations',
-        label: 'Automations',
-        icon: <CalendarClockIcon />,
-      },
       { path: '/rabbitmq', label: 'RabbitMQ', icon: <RabbitIcon /> },
+      { path: '/automations', label: 'Automations', icon: <CalendarClockIcon /> },
     ],
   },
   {
-    group: 'Configuration',
+    group: 'Agents',
     items: [
-      { path: '/mcp', label: 'MCP servers', icon: <PlugIcon /> },
       { path: '/library', label: 'Agents & skills', icon: <BotIcon /> },
+      { path: '/mcp', label: 'MCP servers', icon: <PlugIcon /> },
+      { path: '/compare', label: 'Compare models', icon: <GitCompareArrowsIcon /> },
       { path: '/audit', label: 'Audit', icon: <ShieldCheckIcon /> },
-      { path: '/settings', label: 'Settings', icon: <SettingsIcon /> },
     ],
   },
 ];
@@ -271,6 +263,44 @@ function Shell() {
     default:
       page = <InvestigatePage runId={id} navigate={navigate} />;
   }
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  useCommandPaletteShortcut(setPaletteOpen);
+  const themeCommands = useThemeCommands();
+  const commands = useMemo<Command[]>(
+    () => [
+      ...NAV.flatMap((g) =>
+        g.items.flatMap((n) =>
+          [n, ...(n.children ?? [])].map((i) => ({
+            id: `go:${i.path}`,
+            label: i === n || !n.children ? i.label : `${n.label}: ${i.label}`,
+            group: g.group,
+            icon: i.icon,
+            run: () => navigate(i.path),
+          })),
+        ),
+      ),
+      ...SETTINGS_GROUPS.flatMap((g) =>
+        g.sections.map((s) => ({
+          id: `settings:${s.id}`,
+          label: `Settings: ${s.label}`,
+          group: 'Settings',
+          icon: s.icon,
+          keywords: `${g.group} ${s.description}`,
+          run: () => navigate(`/settings/${s.id}`),
+        })),
+      ),
+      {
+        id: 'demo:toggle',
+        label: isDemoMode() ? 'Exit demo mode' : 'Try demo mode',
+        group: 'Demo',
+        icon: <FlaskConicalIcon />,
+        keywords: 'explore fictitious simulated sample data tour',
+        run: () => setDemoMode(!isDemoMode()),
+      },
+      ...themeCommands,
+    ],
+    [navigate, themeCommands],
+  );
   const monitorStatus = monitor.data?.latest?.status;
   const sessionsPanel = (
     <SessionsPanel
@@ -406,6 +436,7 @@ function Shell() {
   return (
     <TooltipProvider>
       <AnnouncementDialog items={deploys.data?.items ?? []} onChanged={() => deploys.reload()} navigate={navigate} />
+      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} commands={commands} />
       <div className="flex h-full">
         <aside className="flex w-60 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
           <div className="flex h-14 items-center gap-2.5 px-4">
@@ -416,6 +447,18 @@ function Shell() {
               <span className="text-sm font-semibold">Orrery</span>
               <span className="text-[11px] text-muted-foreground">Dreams Come True</span>
             </div>
+          </div>
+          <div className="px-2 pb-1">
+            <button
+              type="button"
+              data-slot="sidebar-button"
+              onClick={() => setPaletteOpen(true)}
+              className="flex h-8 w-full cursor-pointer items-center gap-2 rounded-md border border-sidebar-border px-2 text-sm text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+            >
+              <SearchIcon className="size-4 shrink-0" />
+              <span className="flex-1 text-left">Go to...</span>
+              <kbd className="font-sans text-[11px]">Ctrl K</kbd>
+            </button>
           </div>
           <nav className="flex flex-1 flex-col gap-4 overflow-y-auto px-2 py-3">
             <button
@@ -473,8 +516,33 @@ function Shell() {
               </div>
             ))}
           </nav>
-          <div className="flex items-center justify-end gap-1 border-t border-sidebar-border p-2">
-            <ThemeToggle />
+          <div className="flex items-center gap-1 border-t border-sidebar-border p-2">
+            <a
+              href="#/settings"
+              aria-current={path.startsWith('/settings') ? 'page' : undefined}
+              className={cn(
+                'flex h-8 flex-1 items-center gap-2.5 rounded-md px-2 text-sm text-sidebar-foreground no-underline transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:no-underline [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground',
+                path.startsWith('/settings') && 'bg-sidebar-accent font-medium text-sidebar-accent-foreground [&>svg]:text-primary',
+              )}
+            >
+              <SettingsIcon />
+              Settings
+            </a>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={isDemoMode() ? 'Exit demo mode' : 'Try demo mode'}
+                  aria-pressed={isDemoMode()}
+                  className={cn(isDemoMode() && 'bg-violet-500/15 text-violet-600 dark:text-violet-300')}
+                  onClick={() => setDemoMode(!isDemoMode())}
+                >
+                  <FlaskConicalIcon />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>{isDemoMode() ? 'Exit demo mode' : 'Try demo mode: explore with fictitious data'}</TooltipContent>
+            </Tooltip>
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button variant="ghost" size="icon-sm" aria-label="Lock" onClick={() => void post('/api/auth/logout').then(() => window.location.reload())}>
@@ -497,20 +565,6 @@ function Shell() {
         {sessions.open && sessions.side === 'right' && sessionsPanel}
       </div>
     </TooltipProvider>
-  );
-}
-
-function ThemeToggle() {
-  const [theme, toggle] = useTheme();
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label="Toggle theme" onClick={toggle}>
-          {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</TooltipContent>
-    </Tooltip>
   );
 }
 

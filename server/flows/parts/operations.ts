@@ -26,6 +26,7 @@ export function create(
     templateId?: string;
     steps?: { kind: StepKind; scope: StepScope }[];
     model?: string;
+    engine?: string;
     autopilot: boolean;
     autoMerge: boolean;
     prMode?: PrMode;
@@ -57,6 +58,7 @@ export function create(
     template: template.steps,
     prMode,
     model: input.model,
+    engine: input.engine,
     autopilot: input.autopilot,
     autoMerge: input.autoMerge,
     steps: expandTemplate(template.steps, input.tasks, input.story.id, prMode),
@@ -92,7 +94,10 @@ export async function start(self: FlowService, input: Parameters<FlowService['cr
  * Takes over a GitHub pull request opened outside Orrery: the auto-pilot handles its checks, conflicts and comments
  * until it is ready to merge, then it is merged by you (or by auto-merge). No work item is changed.
  */
-export async function adoptPr(self: FlowService, input: { url: string; autopilot: boolean; autoMerge: boolean; model?: string }): Promise<Flow> {
+export async function adoptPr(
+  self: FlowService,
+  input: { url: string; autopilot: boolean; autoMerge: boolean; model?: string; engine?: string },
+): Promise<Flow> {
   const ref = parsePrUrl(input.url);
   if (!ref) {
     throw new Error('Paste a GitHub pull request URL (https://github.com/owner/repo/pull/123).');
@@ -129,6 +134,7 @@ export async function adoptPr(self: FlowService, input: { url: string; autopilot
       { kind: 'merge', scope: 'each-task' },
     ],
     model: input.model,
+    engine: input.engine,
     autopilot: input.autopilot,
     autoMerge: input.autoMerge,
     storyPickedUp: true,
@@ -223,7 +229,7 @@ export async function edit(self: FlowService, id: string, input: { tasks: FlowTa
 }
 
 // ---------- user actions ----------
-export function update(self: FlowService, id: string, patch: { autopilot?: boolean; autoMerge?: boolean; model?: string }): Flow {
+export function update(self: FlowService, id: string, patch: { autopilot?: boolean; autoMerge?: boolean; model?: string; engine?: string }): Flow {
   const f = self.getOrThrow(id);
   if (patch.autopilot !== undefined && patch.autopilot !== f.autopilot) {
     f.autopilot = patch.autopilot;
@@ -232,6 +238,9 @@ export function update(self: FlowService, id: string, patch: { autopilot?: boole
   if (patch.autoMerge !== undefined && patch.autoMerge !== f.autoMerge) {
     f.autoMerge = patch.autoMerge;
     self.log(f, `Auto-merge turned ${f.autoMerge ? 'on' : 'off'}.`);
+  }
+  if (patch.engine !== undefined) {
+    f.engine = patch.engine || undefined;
   }
   if (patch.model !== undefined) {
     f.model = patch.model || undefined;

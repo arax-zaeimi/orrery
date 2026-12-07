@@ -7,6 +7,7 @@ import { registerDeployRoutes } from './deploy/routes.js';
 import { registerE2eRoutes } from './e2e/routes.js';
 import { registerFlowRoutes } from './flows/routes.js';
 import { registerMonitoringRoutes } from './monitoring/routes.js';
+import { registerOllamaRoutes } from './ollama/routes.js';
 import { registerRabbitRoutes } from './rabbitmq/routes.js';
 import { registerReviewRoutes } from './reviews/routes.js';
 import { registerAuthRoutes } from './routes/auth.js';
@@ -47,6 +48,7 @@ export function registerApi(app: FastifyInstance): void {
   registerRabbitRoutes(app);
   registerE2eRoutes(app);
   registerCompareRoutes(app);
+  registerOllamaRoutes(app);
   registerUpdateRoutes(app);
   registerConfigShareRoutes(app);
 }

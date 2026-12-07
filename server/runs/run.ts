@@ -34,6 +34,10 @@ export interface RunMeta {
   /** Reasoning effort of the model. */
   effort?: string;
   agent?: string;
+  /** The run moved to another engine because its own could not continue; the engine it is on now and why. */
+  fallback?: { engine: EngineId; model?: string; reason: string; at: number };
+  /** Every switch made, oldest first. */
+  switches?: { at: number; from: string; to: string; reason: string }[];
   cwd: string;
   environment?: string;
   /** Azure DevOps area the run was started for, so the task can be restarted. */

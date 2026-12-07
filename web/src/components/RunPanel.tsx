@@ -8,6 +8,7 @@ import {
   InfoIcon,
   RotateCcwIcon,
   ShieldQuestionIcon,
+  ShuffleIcon,
   SquareIcon,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -18,7 +19,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { get, post, timeAgo, useEvents, useLoad } from '../api';
-import type { ChatMessage, McpStatus, RunMeta, RunSnapshot } from '../types';
+import type { ChatMessage, McpStatus, RunMeta, RunSnapshot, SettingsView } from '../types';
 import { Composer } from './Composer';
 import { LivePanel } from './LivePanel';
 import { Markdown } from './Markdown';
@@ -531,10 +532,13 @@ export function RunPanel({ id, compact, onOpenRun }: { id: string; compact?: boo
           onStop={active ? () => void post(`/api/runs/${id}/stop`).catch((e: Error) => setError(e.message)) : undefined}
           controls={snapshot.kind === 'chat' && <ChatServers meta={m} update={updateSettings} />}
           info={
-            snapshot.kind === 'chat' && !m.engine?.startsWith('api:') ? (
+            snapshot.kind === 'chat' ? (
               <ChatModel meta={m} update={updateSettings} />
             ) : (
-              <RunModel model={m.model} effort={m.effort} engine={m.engine} />
+              <>
+                <RunModel model={m.model} effort={m.effort} engine={m.engine} />
+                <FallbackBadge meta={m} />
+              </>
             )
           }
         />
@@ -543,7 +547,7 @@ export function RunPanel({ id, compact, onOpenRun }: { id: string; compact?: boo
   );
 }
 
-type ChatSettings = Partial<Pick<RunMeta, 'model' | 'effort' | 'servers' | 'environment'>>;
+type ChatSettings = Partial<Pick<RunMeta, 'engine' | 'model' | 'effort' | 'servers' | 'environment'>>;
 
 const NEXT_MESSAGE = 'Changes apply from your next message';
 
@@ -563,8 +567,11 @@ function ChatServers({ meta, update }: { meta: RunMeta; update: (patch: ChatSett
 
 function ChatModel({ meta, update }: { meta: RunMeta; update: (patch: ChatSettings) => void }) {
   const view = useModels(meta.engine ?? '');
+  const settings = useLoad<SettingsView>('/api/settings');
+  const engines = settings.data?.engines.map((e) => ({ id: e.id, label: e.label }));
   const info = view?.models.find((x) => x.id === meta.model);
   const choice: ModelChoice = {
+    ...(engines && engines.length > 1 ? { engine: meta.engine, engines, setEngine: (engine: string) => update({ engine }) } : {}),
     model: meta.model ?? '',
     setModel: (model) => update({ model }),
     models: view?.models,
@@ -580,7 +587,23 @@ function ChatModel({ meta, update }: { meta: RunMeta; update: (patch: ChatSettin
     <span className="flex items-center gap-1" title={NEXT_MESSAGE}>
       <ModelSelect variant="ghost" choice={choice} />
       <EffortSelect variant="ghost" choice={choice} />
+      <FallbackBadge meta={meta} />
     </span>
+  );
+}
+
+/** The run left its engine because it could not continue (no credit, rate limit, down) and is on another one. */
+function FallbackBadge({ meta }: { meta: RunMeta }) {
+  const name = useModelName(meta.fallback?.model, meta.fallback?.engine ?? '');
+  if (!meta.fallback) {
+    return null;
+  }
+  const history = (meta.switches ?? []).map((x) => `${new Date(x.at).toLocaleTimeString()}: ${x.from} to ${x.to}: ${x.reason}`).join(String.fromCharCode(10));
+  return (
+    <Badge variant="warning" title={history || meta.fallback.reason}>
+      <ShuffleIcon /> on {meta.fallback.engine}
+      {name ? ` · ${name}` : ''}
+    </Badge>
   );
 }
 

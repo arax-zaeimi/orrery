@@ -310,7 +310,7 @@ export function registerWorkitemsRoutes(app: FastifyInstance): void {
   });
 
   app.post('/api/workitems/:id/implement', async (req) => {
-    const b = body<{ area?: string; repo: string; mode?: ImplementMode; model?: string }>(req);
+    const b = body<{ area?: string; repo: string; mode?: ImplementMode; model?: string; engine?: string }>(req);
     const repo = settings.get<RepoConfig[]>('repos', defaults.repos).find((r) => r.name === b.repo);
     if (!repo) {
       throw new HttpError(400, 'Pick one of the repositories configured in Settings');
@@ -320,14 +320,14 @@ export function registerWorkitemsRoutes(app: FastifyInstance): void {
       throw new HttpError(400, 'mode must be container, local or vscode');
     }
     try {
-      const model = mode === 'vscode' ? undefined : chooseModel('implement', b.model, codingAgent());
+      const model = mode === 'vscode' ? undefined : chooseModel('implement', b.model, codingAgent(b.engine || undefined));
       const a = area(b.area);
       const id = Number(param(req, 'id'));
       const wi = await runs.workItem(a, id);
       if (wi && taskActions(wi)?.implement === false) {
         throw new Error(`#${id} "${wi.title}" (${wi.state}) is not a task to implement`);
       }
-      const run = await runs.startImplement(a, id, repo, mode, model);
+      const run = await runs.startImplement(a, id, repo, mode, model, undefined, b.engine || undefined);
       // The run moves the task to Active shortly after starting, so drop the cached lists.
       setTimeout(() => invalidateWorkItems(a.name), 5000);
       return run.snapshot();

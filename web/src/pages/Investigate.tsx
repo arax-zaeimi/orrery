@@ -10,7 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { post, timeAgo, useEvents, useLoad } from '../api';
 import { backTarget } from '../nav';
 import { Composer } from '../components/Composer';
-import { EffortSelect, ModelSelect, rememberModel, useModelChoice } from '../components/ModelSelect';
+import { EffortSelect, ModelSelect, engineOf, rememberModel, useEngineModelChoice } from '../components/ModelSelect';
 import { usePastedImages } from '../components/PastedImages';
 import { RunPanel, StatusBadge } from '../components/RunPanel';
 import { ServersMenu } from '../components/ServersMenu';
@@ -30,7 +30,7 @@ export function InvestigatePage({ runId, navigate }: { runId?: string; navigate:
   const [environment, setEnvironment] = useState('');
   const [selected, setSelected] = useState<string[]>();
   // Chats always run on the default engine of Settings > Engines, and so does the model list.
-  const modelChoice = useModelChoice('chat');
+  const modelChoice = useEngineModelChoice('chat');
   const [message, setMessage] = useState('');
   const pasted = usePastedImages();
   const [error, setError] = useState<string>();
@@ -58,6 +58,7 @@ export function InvestigatePage({ runId, navigate }: { runId?: string; navigate:
         images: pasted.payload(),
         servers: chosen,
         environment: environment || undefined,
+        engine: modelChoice.unavailable ? undefined : engineOf(modelChoice),
         model,
         effort,
       });

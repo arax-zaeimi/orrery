@@ -160,12 +160,12 @@ export async function startFix(
 /** Auto-pilot: brings a pull request branch up to date with its base, fixes conflicts, failing checks and review comments, pushes, and replies to each comment. */
 export async function startAutopilot(
   self: RunManager,
-  input: { workItemId?: number; areaName?: string; repo: RepoConfig; branch: string; prUrl: string; prompt: string; model?: string },
+  input: { workItemId?: number; areaName?: string; repo: RepoConfig; branch: string; prUrl: string; prompt: string; model?: string; engine?: string },
   onEnd: (run: Run) => Promise<void>,
 ): Promise<Run> {
   const { repo, branch } = input;
   const run = self.create('autopilot', `Auto-pilot: ${input.prUrl.replace('https://github.com/', '')}`, {
-    engine: codingAgent(),
+    engine: codingAgent(input.engine),
     model: input.model,
     servers: self.defaultServers(),
     aliases: self.aliases(),

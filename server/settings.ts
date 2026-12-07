@@ -91,8 +91,17 @@ export interface ApiConnection {
   enabled?: boolean;
 }
 
+/** What to do when an engine cannot continue (out of credit, rate limited, down): see engine/failover.ts. */
+export interface FailoverConfig {
+  enabled: boolean;
+  /** In order of preference. */
+  chain: { engine: string; model?: string }[];
+  /** Minutes an engine that ran out of credit is left alone. */
+  creditCooldownMinutes?: number;
+}
+
 export interface EngineSettings {
-  /** An ACP agent id, or `api:<connection id>`. */
+  /** An ACP agent id, `api:<connection id>` or `ollama`. */
   default: string;
   /** ACP agent for coding runs (implement, review, test, tasking); defaults to the default engine when it is an agent. */
   coder?: AcpAgentId;
@@ -100,6 +109,7 @@ export interface EngineSettings {
   copilotModel?: string;
   acp?: Partial<Record<AcpAgentId, AcpAgentSettings>>;
   apis?: ApiConnection[];
+  failover?: FailoverConfig;
 }
 
 export const defaults = {

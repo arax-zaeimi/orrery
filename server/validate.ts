@@ -3,6 +3,7 @@ import type { McpServerConfig } from './mcp/types.js';
 import { ACP_AGENTS } from './engine/agents.js';
 import { API_PRESETS } from './engine/openai.js';
 import { agentEnabled, apiEnabled } from './engine/registry.js';
+import { OLLAMA_ENGINE, ollamaEnabled } from './ollama/config.js';
 import type { AcpAgentId, ApiConnection, EngineSettings, RepoConfig, TrackerArea } from './settings.js';
 import { TRACKER_PROFILES } from './trackers/profiles.js';
 import { TRACKER_KINDS } from './trackers/types.js';
@@ -150,12 +151,33 @@ export function validEngineSettings(e: EngineSettings): EngineSettings {
     };
   }
   const next: EngineSettings = { default: e.default, acp, apis };
-  const known = [...Object.keys(ACP_AGENTS).filter((id) => agentEnabled(next, id as AcpAgentId)), ...apis.filter(apiEnabled).map((c) => `api:${c.id}`)];
+  const known = [
+    ...Object.keys(ACP_AGENTS).filter((id) => agentEnabled(next, id as AcpAgentId)),
+    ...apis.filter(apiEnabled).map((c) => `api:${c.id}`),
+    ...(ollamaEnabled() ? [OLLAMA_ENGINE] : []),
+  ];
   if (!known.includes(e.default)) {
     throw badRequest('The default engine must be an enabled engine.');
   }
 
   const coder = e.coder && agentEnabled(next, e.coder) ? e.coder : undefined;
 
-  return { default: e.default, coder, copilotModel: e.copilotModel || undefined, acp, apis };
+  const seen = new Set<string>();
+  const failover: EngineSettings['failover'] = e.failover && {
+    enabled: Boolean(e.failover.enabled),
+    chain: (Array.isArray(e.failover.chain) ? e.failover.chain : [])
+      .filter((c) => c && typeof c.engine === 'string' && known.includes(c.engine))
+      .map((c) => ({ engine: c.engine, model: typeof c.model === 'string' && c.model ? c.model.slice(0, 200) : undefined }))
+      .filter((c) => {
+        const key = `${c.engine}|${c.model ?? ''}`;
+        return !seen.has(key) && seen.add(key);
+      })
+      .slice(0, 10),
+    creditCooldownMinutes:
+      typeof e.failover.creditCooldownMinutes === 'number' && e.failover.creditCooldownMinutes > 0
+        ? Math.min(1440, Math.round(e.failover.creditCooldownMinutes))
+        : undefined,
+  };
+
+  return { default: e.default, coder, copilotModel: e.copilotModel || undefined, acp, apis, failover };
 }

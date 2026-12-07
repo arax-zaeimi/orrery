@@ -4,8 +4,10 @@ import { settings } from '../settings.js';
 import { errorMessage } from '../util.js';
 import { AcpSession } from './acp.js';
 import { ACP_AGENTS, acpCommand, acpEnv, acpHasApiKey } from './agents.js';
-import { engineSettings, isAcpEngine, markVerified } from './registry.js';
+import { apiConnectionOf, isAcpEngine, markVerified } from './registry.js';
 import { listApiModels, probeApiConnection } from './openai.js';
+import { OLLAMA_ENGINE } from '../ollama/config.js';
+import { ollamaModels } from '../ollama/models.js';
 
 export interface ModelInfo {
   id: string;
@@ -16,6 +18,12 @@ export interface ModelInfo {
   /** Reasoning effort levels; none when the model has no such setting. */
   efforts?: string[];
   defaultEffort?: string;
+  /** What the model can do (tools, vision, thinking...), for engines that say. A model without tools cannot use the MCP servers. */
+  capabilities?: string[];
+  /** Context window in tokens, when known. */
+  contextLength?: number;
+  /** Size on disk, for local models. */
+  sizeBytes?: number;
 }
 
 export type ModelPurpose = 'implement' | 'chat';
@@ -77,8 +85,10 @@ async function fetchModels(engine: string): Promise<ModelCache> {
   let models: ModelInfo[] & { defaultId?: string };
   if (isAcpEngine(engine)) {
     models = await fetchAcpModels(engine);
+  } else if (engine === OLLAMA_ENGINE) {
+    models = await ollamaModels();
   } else {
-    const conn = engineSettings().apis?.find((c) => `api:${c.id}` === engine);
+    const conn = apiConnectionOf(engine);
     if (!conn) {
       throw new Error(`Unknown engine ${engine}`);
     }
@@ -94,6 +104,11 @@ async function fetchModels(engine: string): Promise<ModelCache> {
   const cache = { models: [...models], defaultId: models.defaultId, fetchedAt: Date.now() };
   settings.set(cacheKey(engine), cache);
   return cache;
+}
+
+/** The last list of an engine's models, however old; undefined when it was never read. */
+export function cachedModels(engine: string): { models: ModelInfo[]; defaultId?: string } | undefined {
+  return settings.get<ModelCache | null>(cacheKey(engine), null) ?? undefined;
 }
 
 /** Models an engine offers, cached for 12 hours. */

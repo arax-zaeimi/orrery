@@ -76,6 +76,7 @@ export async function advance(self: FlowService, f: Flow): Promise<void> {
       f.autopilot = latest.autopilot;
       f.autoMerge = latest.autoMerge;
       f.model = latest.model;
+      f.engine = latest.engine;
       f.tasks = latest.tasks;
       f.prMode = latest.prMode;
       f.template = latest.template;
@@ -211,6 +212,7 @@ export function handlers(self: FlowService): Record<StepKind, (f: Flow, s: FlowS
           'container',
           f.model,
           shared ? { storyId: f.story.id } : undefined,
+          f.engine,
         );
         s.runIds.push(run.id);
         s.state = { ...s.state, shared: shared || undefined };
@@ -251,7 +253,7 @@ export function handlers(self: FlowService): Record<StepKind, (f: Flow, s: FlowS
           s.error = 'No task was coded on the story branch. Skip this step, or set the pull request yourself.';
           return;
         }
-        const run = await runs.startPublish(self.area(f), f.story.id, coded, self.repo(f, coded[0]), f.model);
+        const run = await runs.startPublish(self.area(f), f.story.id, coded, self.repo(f, coded[0]), f.model, f.engine);
         s.runIds.push(run.id);
         s.detail = `Opening one pull request for ${coded.map((id) => `#${id}`).join(', ')}`;
         return;
@@ -378,6 +380,7 @@ export function handlers(self: FlowService): Record<StepKind, (f: Flow, s: FlowS
             prUrl: pr.url,
             prompt: autopilotPrompt(pr, fixable, s.taskId, problems, answerable),
             model: f.model,
+            engine: f.engine,
           },
           async () => self.kick(),
         );

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { type RepoConfig, settings } from '../settings.js';
 import { vscodeUrlFor, git, toHostPath } from '../git.js';
 import { ACP_AGENTS } from '../engine/agents.js';
-import { engineSettings, isAcpEngine } from '../engine/registry.js';
+import { apiConnectionOf, isAcpEngine } from '../engine/registry.js';
 import { bus } from '../events.js';
 import { HttpError } from '../http.js';
 import { upstream } from '../mcp/upstream.js';
@@ -50,7 +50,7 @@ export function engineInfo(id: string): EngineInfo {
   if (isAcpEngine(id)) {
     return { id, kind: 'acp', label: ACP_AGENTS[id].label };
   }
-  const conn = engineSettings().apis?.find((c) => `api:${c.id}` === id);
+  const conn = apiConnectionOf(id);
   if (!conn) {
     throw new HttpError(400, `Unknown engine "${id.slice(0, 60)}".`);
   }

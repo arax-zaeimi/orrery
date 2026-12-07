@@ -1,5 +1,6 @@
 import { type AcpAgentId, type ApiConnection, type EngineSettings, defaults, settings } from '../settings.js';
 import { ACP_AGENTS, acpEngine } from './agents.js';
+import { OLLAMA_ENGINE, ollamaConnection, ollamaEnabled, ollamaSettings } from '../ollama/config.js';
 import { apiEngine } from './openai.js';
 import type { Engine, EngineId } from './types.js';
 
@@ -37,12 +38,14 @@ export function listEngines(): EngineInfo[] {
     .map((d): EngineInfo => ({ id: d.id, label: d.label, kind: 'acp', model: d.id === 'copilot' ? s.copilotModel : s.acp?.[d.id]?.model }));
   const apis = (s.apis ?? []).filter(apiEnabled).map((c): EngineInfo => ({ id: `api:${c.id}`, label: c.name, kind: 'api', model: c.model }));
 
-  return [...acp, ...apis];
+  const ollama: EngineInfo[] = ollamaEnabled() ? [{ id: OLLAMA_ENGINE, label: 'Ollama', kind: 'api', model: ollamaSettings().model }] : [];
+
+  return [...acp, ...apis, ...ollama];
 }
 
 /** Every engine that is set up, enabled or not: the ones whose connection can be tested before they are switched on. */
 export function configuredEngineIds(): EngineId[] {
-  return [...Object.keys(ACP_AGENTS), ...(engineSettings().apis ?? []).map((c) => `api:${c.id}`)];
+  return [...Object.keys(ACP_AGENTS), ...(engineSettings().apis ?? []).map((c) => `api:${c.id}`), ...(ollamaSettings().endpoint ? [OLLAMA_ENGINE] : [])];
 }
 
 const VERIFIED_KEY = 'engine.verified';
@@ -88,8 +91,14 @@ export function defaultEngineId(): EngineId {
  * Coding runs (implement, review, test, tasking) need an agent with a shell and files: the default engine when it is one.
  * When the default is an API connection, which has no shell, the coding agent chosen in Settings stands in for it.
  */
-export function codingAgent(): AcpAgentId {
+export function codingAgent(chosen?: string): AcpAgentId {
   const s = engineSettings();
+  if (chosen) {
+    if (!isAcpEngine(chosen) || !agentEnabled(s, chosen)) {
+      throw new Error(`"${chosen}" cannot run coding tasks: they need an enabled agent with a shell (Copilot, Claude Code, Codex, Gemini...).`);
+    }
+    return chosen;
+  }
   const id = defaultEngineId();
   if (isAcpEngine(id)) {
     return id;
@@ -102,12 +111,21 @@ export function codingAgent(): AcpAgentId {
   );
 }
 
+/** The API connection behind an engine id: a saved `api:` connection, or the one Ollama runs through. */
+export function apiConnectionOf(id: EngineId): ApiConnection | undefined {
+  if (id === OLLAMA_ENGINE) {
+    return ollamaConnection();
+  }
+
+  return id.startsWith('api:') ? engineSettings().apis?.find((c) => `api:${c.id}` === id) : undefined;
+}
+
 export function engineFor(id: EngineId | undefined): Engine {
   const wanted = id || defaultEngineId();
   if (isAcpEngine(wanted)) {
     return acpEngine(ACP_AGENTS[wanted]);
   }
-  const conn = wanted.startsWith('api:') ? engineSettings().apis?.find((c) => `api:${c.id}` === wanted) : undefined;
+  const conn = apiConnectionOf(wanted);
   if (conn) {
     return apiEngine(conn);
   }

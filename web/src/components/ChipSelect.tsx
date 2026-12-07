@@ -28,6 +28,7 @@ export function ChipSelect({
   customHint,
   label,
   icon,
+  searchOnly,
 }: {
   value: string[];
   onChange: (v: string[]) => void;
@@ -39,6 +40,8 @@ export function ChipSelect({
   customHint?: string;
   label: string;
   icon?: ReactNode;
+  /** Lists nothing until something is typed, instead of the first options. */
+  searchOnly?: boolean;
 }) {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
@@ -53,11 +56,14 @@ export function ChipSelect({
     // Names that start with the search first (also after the org/ of a value), then the preferred ones.
     const starts = (o: ChipOption): boolean => !!q && [o.label, o.value, o.value.split('/').pop()].some((t) => t?.toLowerCase().startsWith(q));
     const rank = (o: ChipOption): number => (starts(o) ? 0 : 2) + (o.preferred ? 0 : 1);
+    if (searchOnly && !q) {
+      return [];
+    }
     return (options ?? [])
       .filter((o) => !has(o.value) && matches(o))
       .sort((a, b) => rank(a) - rank(b))
       .slice(0, MAX_SUGGESTIONS);
-  }, [options, query, value]);
+  }, [options, query, value, searchOnly]);
   const typed = query.trim() ? custom?.(query.trim()) : undefined;
   const offerTyped = !!typed && !has(typed) && !suggestions.some((o) => o.value.toLowerCase() === typed.toLowerCase());
 
@@ -188,9 +194,11 @@ export function ChipSelect({
                   ? 'Loading...'
                   : query
                     ? `Nothing matches.${customHint ? ` ${customHint}` : ''}`
-                    : options?.length
-                      ? 'Everything is selected.'
-                      : (customHint ?? 'Nothing to pick from.')}
+                    : searchOnly
+                      ? `Type to search.${customHint ? ` ${customHint}` : ''}`
+                      : options?.length
+                        ? 'Everything is selected.'
+                        : (customHint ?? 'Nothing to pick from.')}
             </p>
           )}
         </div>

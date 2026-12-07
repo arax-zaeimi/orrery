@@ -179,6 +179,7 @@ export function ReviewWatchSettings() {
             value={c.teams}
             onChange={(teams) => setC({ ...c, teams })}
             options={teamOptions}
+            searchOnly
             loading={orgTeams.loading}
             error={orgTeams.error}
             placeholder="Search teams by name or org/team-slug"

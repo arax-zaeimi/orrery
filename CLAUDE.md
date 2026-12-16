@@ -3,7 +3,7 @@
 Self-hosted orchestrator for AI coding agents: a Fastify server, a React UI and SQLite, run as one Docker container. See README.md for features and architecture.
 
 ## Commands
-- `npm run typecheck`, `npm run lint`, `npm test`, `npm run format:check`: CI runs all four on every PR.
+- `npm run typecheck`, `npm run lint`, `npm test`, `npm run format:check`: run all four before opening a PR. `.github/workflows/ci.yml` lists the same steps.
 - `npm run format` fixes formatting. `npm run build` builds server and UI.
 - `npm run dev`: server with reload, UI with hot reload on :5173.
 - One test file: `npx vitest run test/<name>.test.ts`.

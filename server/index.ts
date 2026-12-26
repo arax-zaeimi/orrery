@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import fastifyStatic from '@fastify/static';
 import Fastify from 'fastify';
 import { authHook } from './auth.js';
@@ -26,6 +27,7 @@ import { updates } from './update/service.js';
 import { autoImport } from './routes/mcp.js';
 import { runs } from './runs/manager.js';
 import { installLiveTool } from './runs/live.js';
+import { appPolicy, securityHeadersHook } from './securityHeaders.js';
 import { settings } from './settings.js';
 import { configureAwsEnv, configureKerberosEnv, refreshKerberosTicket, windowsIdentity } from './signin/signin.js';
 import { errorMessage } from './util.js';
@@ -63,13 +65,19 @@ async function main(): Promise<void> {
       done(e as Error, undefined);
     }
   });
+  app.addHook('onRequest', securityHeadersHook);
   app.addHook('preHandler', authHook);
   registerApi(app);
   registerGateway(app);
   registerBridge(app);
 
   if (existsSync(paths.web)) {
-    await app.register(fastifyStatic, { root: paths.web, wildcard: false });
+    const policy = appPolicy(readFileSync(path.join(paths.web, 'index.html'), 'utf8'));
+    await app.register(fastifyStatic, {
+      root: paths.web,
+      wildcard: false,
+      setHeaders: (reply) => void reply.header('Content-Security-Policy', policy),
+    });
     app.setNotFoundHandler((req, reply) => {
       const url = req.url.split('?')[0];
       if (req.method === 'GET' && !url.startsWith('/api/') && !url.startsWith('/mcp/') && !url.startsWith('/bridge/')) {

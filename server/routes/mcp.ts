@@ -9,6 +9,7 @@ import { forgetOAuth, hasOAuthTokens } from '../mcp/oauth.js';
 import { redact, unredact } from '../mcp/store.js';
 import type { McpServerConfig } from '../mcp/types.js';
 import { upstream } from '../mcp/upstream.js';
+import { CLOSE_TAB_SCRIPT } from '../securityHeaders.js';
 import { errorMessage, escapeHtml, slug } from '../util.js';
 import { str, validateServer } from '../validate.js';
 import { HttpError, body, param, query } from '../http.js';
@@ -179,7 +180,7 @@ export function registerMcpRoutes(app: FastifyInstance): void {
   app.get('/oauth/callback', async (req, reply) => {
     const q = query(req);
     const html = (title: string, text: string): string =>
-      `<!doctype html><meta charset="utf-8"><title>${title}</title><body style="font-family:sans-serif;padding:40px"><h2>${title}</h2><p>${text}</p><script>setTimeout(()=>window.close(),3000)</script>`;
+      `<!doctype html><meta charset="utf-8"><title>${title}</title><body style="font-family:sans-serif;padding:40px"><h2>${title}</h2><p>${text}</p><script>${CLOSE_TAB_SCRIPT}</script>`;
     if (q.error || !q.code || !q.state) {
       return reply
         .type('text/html')

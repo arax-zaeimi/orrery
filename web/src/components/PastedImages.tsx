@@ -1,12 +1,6 @@
 import { XIcon } from 'lucide-react';
 import { type ClipboardEvent, useState } from 'react';
-
-export interface PastedImage {
-  mimeType: string;
-  /** Base64 without the data: prefix. */
-  data: string;
-  url: string;
-}
+import { imageFromDataUrl, type PastedImage } from '@/lib/pastedImage';
 
 const TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 const MAX_IMAGES = 5;
@@ -63,11 +57,15 @@ export function usePastedImages() {
     },
     /** Payload for the API. */
     payload: () => (images.length ? images.map(({ mimeType, data }) => ({ mimeType, data })) : undefined),
-    /** Puts back images that were already sent, from their URLs. */
+    /** Puts back images from their URLs: sent ones from the server, those of a draft from their data URL. */
     load: (urls: string[]) => {
       setError(undefined);
       void Promise.all(
         urls.slice(0, MAX_IMAGES).map(async (u) => {
+          const pasted = imageFromDataUrl(u);
+          if (pasted) {
+            return pasted;
+          }
           const res = await fetch(u);
           if (!res.ok) {
             throw new Error('Could not load an image of the message');

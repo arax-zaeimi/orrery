@@ -1,5 +1,7 @@
 # Orrery
 
+Built by [Arax Zaeimi](https://arax.zaeimi.dev), Backend & AI Engineer.
+
 Orrery is a self-hosted orchestrator for AI coding agents. It runs in one Docker container on your machine, signs in to your tools once, and lets agents investigate, implement, review, test and ship the work items of your sprint, with every MCP call going through a gateway that enforces read-only rules and keeps an audit trail.
 
 The name comes from the clockwork model of the solar system: many independent parts (agents, trackers, clouds, models) moving in sync around your work.

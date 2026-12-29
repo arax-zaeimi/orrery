@@ -50,6 +50,11 @@ const MIGRATIONS: string[] = [
   CREATE TABLE IF NOT EXISTS comparison_candidates (
     id TEXT PRIMARY KEY, comparison_id TEXT NOT NULL, position INTEGER NOT NULL, updated_at INTEGER NOT NULL, status TEXT NOT NULL, data TEXT NOT NULL);
   CREATE INDEX IF NOT EXISTS comparison_candidates_comparison ON comparison_candidates(comparison_id, position);`,
+  // Changes made in the app: who did what to which item (tool_calls has the calls agents make to MCP servers).
+  `CREATE TABLE IF NOT EXISTS audit_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL,
+    target TEXT, ok INTEGER NOT NULL, detail TEXT);
+  CREATE INDEX IF NOT EXISTS audit_events_ts ON audit_events(ts DESC);`,
 ];
 
 function migrate(database: DatabaseSync): void {
@@ -71,11 +76,13 @@ function migrate(database: DatabaseSync): void {
 }
 
 const KEEP_AUDIT_DAYS = 90;
+const KEEP_CHANGES_DAYS = 365;
 
-/** Drops what only grows: sessions that expired and audit rows older than three months. */
+/** Drops what only grows: sessions that expired, tool calls older than three months and changes older than a year. */
 export function pruneOldRows(now = Date.now()): void {
   run('DELETE FROM sessions WHERE expires_at < ?', now);
   run('DELETE FROM tool_calls WHERE ts < ?', now - KEEP_AUDIT_DAYS * 86_400_000);
+  run('DELETE FROM audit_events WHERE ts < ?', now - KEEP_CHANGES_DAYS * 86_400_000);
 }
 
 let db: DatabaseSync | undefined;

@@ -141,7 +141,7 @@ function Shell() {
       page = <LibraryPage />;
       break;
     case 'audit':
-      page = <AuditPage />;
+      page = <AuditPage tab={id} navigate={navigate} />;
       break;
     case 'settings':
       page = <SettingsPage section={id} />;

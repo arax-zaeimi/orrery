@@ -132,8 +132,8 @@ export const FEATURES: Feature[] = [
   {
     id: 'audit',
     title: 'Audit',
-    summary: 'Every MCP and app tool call made by agents and the UI.',
-    pages: ['/audit'],
+    summary: 'Every MCP and app tool call made by agents and the UI, and every change made in the app.',
+    pages: ['/audit', '/audit/changes'],
     prefixes: ['/api/audit'],
   },
   {
@@ -269,6 +269,7 @@ export const HINTS: Record<string, string> = {
   'PUT /api/library/file': 'Body { path, content }.',
   'DELETE /api/library/file': 'Query path.',
   'GET /api/audit': 'Query server? ("app" for the app actions of chats), limit?.',
+  'GET /api/audit/changes': 'Changes made in the app, newest first. Query actor? ("user"|"chat"|"app"), q? (text), failed?=1, limit?.',
   'PUT /api/settings':
     'Body with any of { engine, areas, activeArea, repos, git: { userName, userEmail }, branchPrefix, maxReviewCycles, permissionLevel: "strict"|"balanced"|"autonomous" }.',
   'PUT /api/team-chat/channels':
@@ -314,9 +315,12 @@ const READ_LIKE = new Set([
 
 export const routeKey = (r: ApiRoute): string => `${r.method} ${r.url}`;
 
+/** Whether a call to the route changes something, as opposed to reading or computing. */
+export const changesData = (r: ApiRoute): boolean => !['GET', 'HEAD', 'OPTIONS'].includes(r.method) && !READ_LIKE.has(routeKey(r));
+
 export function blockedReason(r: ApiRoute): string | undefined {
   const key = routeKey(r);
-  const changes = r.method !== 'GET' && !READ_LIKE.has(key) && !/^POST \/api\/automations\/:id\/run$/.test(key);
+  const changes = changesData(r) && !/^POST \/api\/automations\/:id\/run$/.test(key);
 
   return (
     BLOCKED[key] ?? BLOCKED_PREFIXES.find(([p]) => r.url.startsWith(p))?.[1] ?? (changes ? BLOCKED_CHANGES.find(([p]) => r.url.startsWith(p))?.[1] : undefined)
@@ -327,7 +331,7 @@ export function kindOf(r: ApiRoute): ApiKind {
   if (blockedReason(r)) {
     return 'blocked';
   }
-  if (r.method === 'GET' || READ_LIKE.has(routeKey(r))) {
+  if (!changesData(r)) {
     return 'read';
   }
 

@@ -23,6 +23,16 @@ function isInProcessCall(header: string | string[] | undefined): boolean {
   return typeof header === 'string' && header.length === inProcessToken.length && timingSafeEqual(Buffer.from(header), Buffer.from(inProcessToken));
 }
 
+/** Who makes a request that passed the auth hook: the person in the browser, the chat agent, or another process of the app. */
+export type Caller = 'user' | 'chat' | 'app';
+
+export function callerOf(req: FastifyRequest): Caller {
+  if (isInProcessCall(req.headers[IN_PROCESS_HEADER])) {
+    return 'chat';
+  }
+  return isInternalCall(req.headers['x-internal-token']) ? 'app' : 'user';
+}
+
 export function passphraseSet(): boolean {
   return settings.get<string | null>('auth.passphrase', null) !== null;
 }

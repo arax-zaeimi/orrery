@@ -4,15 +4,39 @@ import path from 'node:path';
 
 let key: Buffer | undefined;
 
-/** Loads the AES-256 key from ORRERY_MASTER_KEY, or from (or into) a key file on the data volume. */
-export function initVault(keyFile: string, envKey?: string): void {
+/** The key of the stored secrets is gone or damaged. A new one could not read them, so the app stays locked until it is back. */
+export class VaultKeyError extends Error {
+  constructor(
+    readonly reason: 'missing' | 'invalid',
+    readonly keyFile: string,
+  ) {
+    super(
+      reason === 'missing'
+        ? `the key of the saved secrets is missing (${keyFile}). Put it back or set ORRERY_MASTER_KEY.`
+        : `${keyFile} does not hold a valid key. Put the right one back or set ORRERY_MASTER_KEY.`,
+    );
+  }
+}
+
+/**
+ * Loads the AES-256 key from ORRERY_MASTER_KEY, or from a key file on the data volume. The file is generated for a new
+ * install only: when `hasSecrets` says something is already encrypted, a missing key throws a VaultKeyError.
+ */
+export function initVault(keyFile: string, envKey?: string, hasSecrets: () => boolean = () => false): void {
   if (envKey) {
     key = createHash('sha256').update(envKey).digest();
     return;
   }
   if (existsSync(keyFile)) {
-    key = Buffer.from(readFileSync(keyFile, 'utf8').trim(), 'base64');
+    const stored = Buffer.from(readFileSync(keyFile, 'utf8').trim(), 'base64');
+    if (stored.length !== 32) {
+      throw new VaultKeyError('invalid', keyFile);
+    }
+    key = stored;
     return;
+  }
+  if (hasSecrets()) {
+    throw new VaultKeyError('missing', keyFile);
   }
   mkdirSync(path.dirname(keyFile), { recursive: true });
   key = randomBytes(32);

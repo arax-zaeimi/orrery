@@ -24,14 +24,15 @@ import { rabbitmq } from './rabbitmq/service.js';
 import { reviews } from './reviews/service.js';
 import { upstream } from './mcp/upstream.js';
 import { updates } from './update/service.js';
+import { lockedApp } from './locked.js';
 import { autoImport } from './routes/mcp.js';
 import { runs } from './runs/manager.js';
 import { installLiveTool } from './runs/live.js';
 import { appPolicy, securityHeadersHook } from './securityHeaders.js';
-import { settings } from './settings.js';
+import { hasEncryptedValues, settings } from './settings.js';
 import { configureAwsEnv, configureKerberosEnv, refreshKerberosTicket, windowsIdentity } from './signin/signin.js';
 import { errorMessage } from './util.js';
-import { initVault } from './vault.js';
+import { initVault, VaultKeyError } from './vault.js';
 import { notifySupervisor, onDrain } from './worker.js';
 import { writePortalSecrets } from './portals.js';
 
@@ -39,8 +40,20 @@ async function main(): Promise<void> {
   for (const dir of [paths.data, paths.repos, paths.worktrees, paths.workspace]) {
     mkdirSync(dir, { recursive: true });
   }
-  initVault(paths.masterKey, config.masterKey);
   openDb(paths.db);
+  try {
+    initVault(paths.masterKey, config.masterKey, hasEncryptedValues);
+  } catch (e) {
+    if (!(e instanceof VaultKeyError)) {
+      throw e;
+    }
+    await lockedApp(e).listen({ port: config.port, host: config.host });
+    console.error(`Orrery is locked: ${e.message} Open ${config.publicUrl} for what to do.`);
+    // Nothing runs here, so a newer dev process can take over at once.
+    onDrain(() => process.exit(0));
+    notifySupervisor({ type: 'ready' });
+    return;
+  }
   configureKerberosEnv();
   configureAwsEnv();
   if (config.seedAssets) {

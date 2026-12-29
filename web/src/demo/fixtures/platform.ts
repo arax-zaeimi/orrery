@@ -9,6 +9,7 @@ import type { ReviewWatchView } from '../../components/ReviewRequests';
 import type { UpdateView } from '../../components/UpdateBanner';
 import type { Totals, UsageSummary } from '../../components/UsageWidget';
 import type { DeployConfigView } from '../../pages/settings/Deploy';
+import type { ChangeRow } from '../../pages/Audit';
 import type { LibraryFile } from '../../pages/Library';
 import type { ConsoleState, PersonRef, SettingsView, SignInStatus, TrackerArea, TrackerKind, TrackerProfile, VendorPortal } from '../../types';
 import { DemoHttpError, route } from '../router';
@@ -867,6 +868,31 @@ route('POST', '/api/library/import', (req) => {
 // ---------- audit ----------
 
 route('GET', '/api/audit', (req) => auditRows(Math.min(1000, Number(req.query.get('limit') ?? 200)), req.query.get('server') ?? undefined));
+
+const CHANGES: ChangeRow[] = (
+  [
+    [4, 'user', 'Chats and agent runs', 'POST /api/runs/:id/permission', 'id=demo-implement', 1, 'allowed'],
+    [18, 'chat', 'End-to-end tests', 'POST /api/e2e/tests/:id/run', 'id=e2e-refunds', 1, 'fields: envId'],
+    [47, 'user', 'Flows', 'PATCH /api/flows/:id', 'id=demo-flow', 1, 'fields: autoMerge'],
+    [95, 'user', 'Deployments', 'POST /api/deploy/:id/merge', 'id=demo-deploy', 0, 'The pull request still needs an approval.'],
+    [180, 'user', 'MCP servers', 'POST /api/mcp/:name/enabled', 'name=postgres-prd', 1, 'fields: enabled'],
+    [310, 'user', 'Settings and sign-ins', 'PUT /api/settings', '', 1, 'fields: permissionLevel'],
+    [1500, 'user', 'Agents and skills', 'PUT /api/library/file', '', 1, 'fields: path, content'],
+    [1620, 'user', 'Lock', 'POST /api/auth/login', '', 1, 'fields: passphrase'],
+    [1621, 'user', 'Lock', 'POST /api/auth/login', '', 0, 'Wrong passphrase'],
+  ] as [number, ChangeRow['actor'], string, string, string, number, string][]
+).map(([minutes, actor, area, action, target, ok, detail], i, list) => ({ id: list.length - i, ts: ago(minutes * MINUTE), actor, area, action, target, ok, detail }));
+
+route('GET', '/api/audit/changes', (req) => {
+  const text = req.query.get('q')?.toLowerCase();
+  const actor = req.query.get('actor');
+  return CHANGES.filter(
+    (c) =>
+      (!actor || c.actor === actor) &&
+      (req.query.get('failed') !== '1' || !c.ok) &&
+      (!text || [c.action, c.target, c.detail].some((v) => v?.toLowerCase().includes(text))),
+  );
+});
 
 // ---------- update ----------
 

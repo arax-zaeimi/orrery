@@ -2,7 +2,6 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { config } from '../config.js';
-import { all } from '../db.js';
 import { CATALOG, instantiate } from '../mcp/catalog.js';
 import { exportMcpConfig, importMcpConfig } from '../mcp/importer.js';
 import { forgetOAuth, hasOAuthTokens } from '../mcp/oauth.js';
@@ -196,14 +195,5 @@ export function registerMcpRoutes(app: FastifyInstance): void {
         .code(400)
         .send(html('Sign-in failed', escapeHtml(errorMessage(e))));
     }
-  });
-
-  // ---------- audit ----------
-  app.get('/api/audit', async (req) => {
-    const q = query(req);
-    const limit = Math.min(1000, Number(q.limit ?? 200));
-    return q.server
-      ? all('SELECT * FROM tool_calls WHERE server = ? ORDER BY ts DESC LIMIT ?', q.server, limit)
-      : all('SELECT * FROM tool_calls ORDER BY ts DESC LIMIT ?', limit);
   });
 }

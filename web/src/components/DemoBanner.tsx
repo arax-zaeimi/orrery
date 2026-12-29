@@ -25,7 +25,7 @@ export const DEMO_TOUR: { path: string; title: string; hint: string }[] = [
   { path: '/dependabot', title: 'Dependabot', hint: 'Dependency pull requests checked and merged for you.' },
   { path: '/rabbitmq', title: 'RabbitMQ', hint: 'Tap queues and inspect live messages.' },
   { path: '/mcp', title: 'MCP servers', hint: 'Every data source in one gateway, read-only where it matters.' },
-  { path: '/audit', title: 'Audit', hint: 'Every tool call the agents made, including the blocked ones.' },
+  { path: '/audit', title: 'Audit', hint: 'Every tool call the agents made, including the blocked ones, and every change made in the app.' },
 ];
 
 /** Always visible in demo mode, so nobody mistakes simulated data for real data. */

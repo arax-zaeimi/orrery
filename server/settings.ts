@@ -23,6 +23,11 @@ export const settings = {
   },
 };
 
+/** Whether anything was encrypted with the vault key: a secret, or the credentials of an MCP server. */
+export function hasEncryptedValues(): boolean {
+  return one('SELECT 1 FROM secrets UNION ALL SELECT 1 FROM mcp_servers WHERE secret IS NOT NULL LIMIT 1') !== undefined;
+}
+
 const undecryptable = new Set<string>();
 
 /** Logs once per key: the value is there but not readable, which looks like "not set" to every caller. */

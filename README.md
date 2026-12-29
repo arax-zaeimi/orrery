@@ -212,6 +212,7 @@ Outside Docker the app uses the tools of your machine (`copilot`, `npx`, `az`, `
 ## Security
 
 - Secrets are encrypted with AES-256-GCM; the UI never receives them back.
+- When the key of those secrets is lost or damaged, the app does not make a new one: it stays locked and shows how to start with the key. Back up `/data/master.key`, or set `ORRERY_MASTER_KEY` yourself.
 - A strict Content Security Policy lets only the app's own scripts run, and pages cannot be framed or load anything from other sites. Pictures an agent links from another site are therefore not shown.
 - Every agent run gets its own short-lived gateway token, limited to the MCP servers of the run.
 - Database servers are read-only; MCP writes on servers tagged `stg` or `prd` need your approval unless the permission level says otherwise.

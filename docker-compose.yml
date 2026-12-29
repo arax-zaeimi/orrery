@@ -15,6 +15,8 @@ services:
       PUBLIC_URL: http://localhost:${HOST_PORT:-8090}
       # Fallback only; schedules use the time zone picked in the UI (defaults to your browser's).
       TZ: ${TZ:-UTC}
+      # Key of the encrypted secrets; empty uses the generated one in the data volume. Set it in .env.
+      ORRERY_MASTER_KEY: ${ORRERY_MASTER_KEY:-}
       # Your local clones folder, for the "local" and "VS Code" Implement modes.
       # Set HOST_WORKSPACE_PATH in a .env file next to this file (see .env.example); defaults to ~/src.
       HOST_WORKSPACE_PATH: ${HOST_WORKSPACE_PATH:-~/src}

@@ -25,7 +25,8 @@ async function main(): Promise<void> {
   }
   const input = await readInput();
   const host = (input.host ?? '').toLowerCase();
-  initVault(paths.masterKey, config.masterKey);
+  // Only the app makes a key; without one there is nothing to read here.
+  initVault(paths.masterKey, config.masterKey, () => true);
   openDb(paths.db);
   if (host === 'github.com') {
     const token = secrets.get('github.token');
